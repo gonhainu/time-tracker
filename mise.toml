@@ -1,0 +1,26 @@
+[tools]
+node = "26"
+rust = "stable"
+
+[env]
+_.file = ".env"
+
+[tasks."db:up"]
+description = "Start PostgreSQL"
+run = "docker compose up -d --wait postgres"
+
+[tasks."db:benchmark:up"]
+description = "Start PostgreSQL with benchmark configuration"
+run = "docker compose -f compose.yaml -f compose.benchmark.yaml up -d --wait postgres"
+
+[tasks."db:down"]
+description = "Stop PostgreSQL"
+run = "docker compose down"
+
+[tasks."db:log"]
+description = "Show PostgreSQL logs"
+run = "docker compose logs -f postgres"
+
+[tasks."db:shell"]
+description = "Open a shell in the PostgreSQL container"
+run = "docker compose exec postgres psql -U time_tracker -d time_tracker"

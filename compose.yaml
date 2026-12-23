@@ -1,0 +1,26 @@
+name: time-tracker
+
+services:
+  postgres:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: time_tracker
+      POSTGRES_USER: time_tracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_password}
+      TZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U time_tracker -d time_tracker
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres-data:
