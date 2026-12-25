@@ -10,19 +10,30 @@ Install the Topcoat CLI:
 cargo install topcoat-cli
 ```
 
-Create the database tables by generating a migration from the models and applying it:
+Create `.env`, which [mise](https://mise.jdx.dev) loads into the environment, and start PostgreSQL:
 
 ```sh
-cargo run -- toasty migration generate
-cargo run -- toasty migration apply
+cp .env.example .env
+mise run db:up
 ```
 
-Run both commands again after changing a model. The database is stored in `data.db`.
+Create the database tables by applying the migrations:
+
+```sh
+mise exec -- cargo run -- toasty migration apply
+```
+
+After changing a model, generate a migration and apply it:
+
+```sh
+mise exec -- cargo run -- toasty migration generate
+mise exec -- cargo run -- toasty migration apply
+```
 
 Start the development server, which rebuilds the application when you edit its source:
 
 ```sh
-topcoat dev
+mise exec -- topcoat dev
 ```
 
 Then open <http://127.0.0.1:3000>.
