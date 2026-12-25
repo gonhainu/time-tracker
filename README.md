@@ -1,110 +1,56 @@
-<picture>
-    <source srcset="https://raw.githubusercontent.com/leptos-rs/leptos/main/docs/logos/Leptos_logo_Solid_White.svg" media="(prefers-color-scheme: dark)">
-    <img src="https://raw.githubusercontent.com/leptos-rs/leptos/main/docs/logos/Leptos_logo_RGB.svg" alt="Leptos Logo">
-</picture>
+# time-tracker
 
-# Leptos Axum Starter Template
+A [Topcoat](https://github.com/tokio-rs/topcoat) application.
 
-This is a template for use with the [Leptos](https://github.com/leptos-rs/leptos) web framework and the [cargo-leptos](https://github.com/leptos-rs/cargo-leptos) tool using [Axum](https://github.com/tokio-rs/axum).
+## Development
 
-## Creating your template repo
+Install the Topcoat CLI:
 
-If you don't have `cargo-leptos` installed you can install it with
-
-```bash
-cargo install cargo-leptos --locked
+```sh
+cargo install topcoat-cli
 ```
 
-Then run
-```bash
-cargo leptos new --git https://github.com/leptos-rs/start-axum-workspace/
+Create `.env`, which [mise](https://mise.jdx.dev) loads into the environment, and start PostgreSQL:
+
+```sh
+cp .env.example .env
+mise run db:up
 ```
 
-to generate a new project template.
+Create the database tables by applying the migrations:
 
-```bash
-cd time-tracker
+```sh
+mise exec -- cargo run -- toasty migration apply
 ```
 
-to go to your newly created project.
-Feel free to explore the project structure, but the best place to start with your application code is in `app/src/lib.rs`.
-Additionally, Cargo.toml may need updating as new versions of the dependencies are released, especially if things are not working after a `cargo update`.
+After changing a model, generate a migration and apply it:
 
-### Islands support
-
-Note that for islands to work correctly, you need to have a `use app;` in your frontend `lib.rs` otherwise rustc / wasm_bindgen gets confused.
-To prevent clippy from complaining, at the top of the `frontend/src/lib.rs` file place:
-```rust
-#[allow(clippy::single_component_path_imports)]
-#[allow(unused_imports)]
-use app;
+```sh
+mise exec -- cargo run -- toasty migration generate
+mise exec -- cargo run -- toasty migration apply
 ```
 
-## Running your project
+Start the development server, which rebuilds the application when you edit its source:
 
-```bash
-cargo leptos watch
+```sh
+mise exec -- topcoat dev
 ```
 
-## Installing Additional Tools
+Then open <http://127.0.0.1:3000>.
 
-By default, `cargo-leptos` uses `nightly` Rust, `cargo-generate`, and `sass`. If you run into any trouble, you may need to install one or more of these tools.
+## Project structure
 
-1. `rustup toolchain install nightly --allow-downgrade` - make sure you have Rust nightly
-2. `rustup default nightly` - setup nightly as default, or you can use rust-toolchain file later on
-3. `rustup target add wasm32-unknown-unknown` - add the ability to compile Rust to WebAssembly
-4. `cargo install cargo-generate` - install `cargo-generate` binary (should be installed automatically in future)
-5. `npm install -g sass` - install `dart-sass` (should be optional in future
+| Path | Contents |
+| --- | --- |
+| `src/app.rs`, `src/app/` | The route tree: the router, layouts, pages, and routes. |
+| `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
+| `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
+| `src/db.rs` | The database connection. |
+| `toasty/` | The database migrations. Commit them with your code. |
 
-## Compiling for Release
-```bash
-cargo leptos build --release
-```
+Pages in `app` use features and components. A feature can use shared components but never imports from `app`, and shared components never import from a feature.
 
-Will generate your server binary in target/server/release and your site package in target/site
+## Learn more
 
-## Testing Your Project
-
-Cargo-leptos uses [Playwright](https://playwright.dev) as the end-to-end test tool.
-
-Prior to the first run of the end-to-end tests run Playwright must be installed.
-In the project's `end2end` directory run `npm install -D playwright @playwright/test` to install playwright and browser specific APIs.
-
-To run the tests during development in the project root run:
-```bash
-cargo leptos end-to-end
-```
-
-To run tests for release in the project root run:
-```bash
-cargo leptos end-to-end --release
-```
-There are some examples tests are located in `end2end/tests` directory that pass tests with the sample Leptos app.
-
-A web-based report on tests is available by running `npx playwright show-report` in the `end2end` directory.
-
-
-## Executing a Server on a Remote Machine Without the Toolchain
-After running a `cargo leptos build --release` the minimum files needed are:
-
-1. The server binary located in `target/server/release`
-2. The `site` directory and all files within located in `target/site`
-
-Copy these files to your remote server. The directory structure should be:
-```text
-time-tracker
-site/
-```
-Set the following environment variables (updating for your project as needed):
-```text
-LEPTOS_OUTPUT_NAME="time-tracker"
-LEPTOS_SITE_ROOT="site"
-LEPTOS_SITE_PKG_DIR="pkg"
-LEPTOS_SITE_ADDR="127.0.0.1:3000"
-LEPTOS_RELOAD_PORT="3001"
-```
-Finally, run the server binary.
-
-## Licensing
-
-This template itself is released under the Unlicense. You should replace the LICENSE for your own application with an appropriate license if you plan to release it publicly.
+- [Getting started](https://github.com/tokio-rs/topcoat/blob/main/docs/getting_started.md)
+- [Guides](https://github.com/tokio-rs/topcoat/tree/main#learn-topcoat)
