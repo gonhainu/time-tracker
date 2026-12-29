@@ -21,6 +21,7 @@
 ```sh
 mise exec -- pnpm install                                 # ビルドに要るテーマなどを入れる
 mise run db:up                                            # PostgreSQLを起動する
+mise run db:destroy                                       # worktreeのPostgreSQLをデータごと消す
 mise exec -- topcoat dev                                  # 開発サーバーを起動する
 mise exec -- cargo fmt --check
 mise exec -- cargo clippy --locked --all-targets -- -D warnings
@@ -32,6 +33,8 @@ mise run e2e                                              # ビルドしてE2E�
 ```
 
 プッシュの前に、fmt、clippy、testを通す。
+
+git worktreeでは、最初に `mise run db:up` を実行する。専用のデータベースとポートを書いた `.env` が作られるので、元のフォルダの `.env` はコピーしない。worktreeを消す前に `mise run db:destroy` を実行する。Composeを直接呼ばず、`db:*` のタスクを使う。
 
 ## コードの規則
 

@@ -1,11 +1,12 @@
-name: time-tracker
-
+# The project name comes from the directory, or from COMPOSE_PROJECT_NAME, which
+# scripts/worktree-db.sh sets in the .env of a linked git worktree. Do not set `name` here:
+# a worktree would then use the container and data of the main checkout.
 services:
   postgres:
     image: postgres:18-bookworm
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: time_tracker
       POSTGRES_USER: time_tracker
