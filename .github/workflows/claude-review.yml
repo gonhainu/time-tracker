@@ -35,11 +35,30 @@ jobs:
 
       # The job's own token replaces the Claude GitHub App, which can also write code.
       - uses: anthropics/claude-code-action@v1.0.298
+        id: review
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           settings: '{"language": "japanese"}'
           prompt: /code-review medium --comment ${{ github.event.pull_request.number }}
-          claude_args: >-
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
-            --append-system-prompt "Write every pull request comment in Japanese. If the review has no findings, post one comment with gh pr comment that says so."
+          claude_args: --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*)"
+
+      # `/code-review --comment` can succeed without posting its findings, and posts nothing
+      # when it has none. Always post its output, so that no result is lost.
+      - name: Post the review output
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          output=""
+          if [ -s "$EXECUTION_FILE" ]; then
+            output=$(jq -r '[.[] | select(.type == "result" and .subtype == "success" and .is_error != true)] | last | .result // "" | .[0:60000]' "$EXECUTION_FILE")
+          fi
+          if [ -z "$output" ]; then
+            echo "::error::The review returned no output."
+            exit 1
+          fi
+          printf '## Claudeのレビュー\n\n%s\n' "$output" \
+            | gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" -F body=@- --jq .html_url
