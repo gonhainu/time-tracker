@@ -40,6 +40,9 @@ export const database = defineService({
         try {
           yield {
             url: url.href,
+            /** Runs one statement, for test data that the screens under test do not create. */
+            query: async (text: string, values: (string | number | boolean | null)[] = []) =>
+              (await client.query<Record<string, unknown>>(text, values)).rows,
             /** Empties every table the application owns. */
             reset: async () => {
               const { rows } = await client.query<{ name: string }>(
