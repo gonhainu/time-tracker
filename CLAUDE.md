@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+個人の工数をプロダクトとプロジェクト別に記録するアプリのプロトタイプである。Rust(Topcoat、Toasty)とPostgreSQLで作る。画面、環境構築、CI、ディレクトリ構成は [README.md](README.md) に書いてあり、ここには繰り返さない。
+
+## 進め方
+
+- 機能の実装は、ゴールと要件を定義してから始める。定まっていなければ、コードを書かずに、決めるべき点を挙げて確認する。
+
+## 設計の前提
+
+- ROIの計算はアプリに入れない。外部で計算できる分解能と属性を記録することが、このアプリの役割である。
+- 階層はプロダクト、プロジェクトの順で、工数はプロジェクトに対して個人単位で記録する。
+- 資産計上の区分はプロジェクトの属性であり、期間ごとには持たない。`capitalized` の `None` は「未判定」で、「対象外」とは区別する。
+- 工数は本人が入力し、権限を持つ人は代理で入力できる。権限は画面の表示だけに頼らず、サーバー側の処理でも確かめる。
+- 現段階では認証を作らない。操作中のユーザーは `src/features/current_user.rs` から受け取り、Cookieを他の場所で直接読まない。
+
+## コマンド
+
+`mise exec --` は `.env` の `DATABASE_URL` を読み込むために付ける。環境変数が設定済みなら省ける。
+
+```sh
+mise run db:up                                            # PostgreSQLを起動する
+mise exec -- topcoat dev                                  # 開発サーバーを起動する
+mise exec -- cargo fmt --check
+mise exec -- cargo clippy --locked --all-targets -- -D warnings
+mise exec -- cargo test --locked
+mise exec -- cargo test --locked times_parse              # 名前で絞って実行する
+mise exec -- cargo run -- toasty migration generate       # モデルの変更から移行を作る
+mise exec -- cargo run -- toasty migration apply
+mise run e2e                                              # ビルドしてE2Eテストを実行する
+```
+
+プッシュの前に、fmt、clippy、testを通す。
+
+## コードの規則
+
+- 業務ルールとデータの操作は `src/features/` に、画面は `src/app/` に置く。`features` は `app` を参照せず、`components` は `features` を参照しない。
+- 利用者の入力の誤りは `Result<Result<(), String>>` の内側の `Err` に日本語の文で返す。外側の `Err` は、データベースの失敗など利用者が直せないものに使う。
+- 時間は分単位の整数で持つ。小数の時間では保存しない。
+- 「今日」は `time_entry::today()` で求める。サーバーのタイムゾーンに依存させない。
+- 画面の文言は日本語、コードのコメントとREADMEは英語で書く。
+
+## マイグレーション
+
+- `main` に入った移行は書き換えず、新しい移行を足す。
+- Toastyは外部キー制約を生成しない。関連を足したときは、生成されたSQLの末尾に手で書く。作り直すと消えるため、付け直す。
+- `toasty/` の `history.toml` と `snapshots/` は手で編集せず、SQLと一緒にコミットする。
+
+## 依存関係とワークフロー
+
+- Nodeのパッケージ管理はpnpmを使い、npmは使わない。対象は `e2e/` だけである。
+- `package.json` の依存は、`^7.1.2` ではなく `7.1.2` のように完全なバージョンで書く。
+- `toasty` と `toasty-cli` は同じバージョンにそろえる。
+- ワークフローの `uses:` は完全なタグで書く。変えたときは `gh actions-lock` で `.github/workflows/actions.lock` を作り直す。手では編集しない。
+
+## レビュー
+
+PRのレビューの観点は [REVIEW.md](REVIEW.md) にある。規則を変えるときは、このファイルと食い違わないようにする。
