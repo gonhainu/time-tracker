@@ -6,6 +6,6 @@ name = "0000_migration.sql"
 snapshot_name = "0000_snapshot.toml"
 
 [[migrations]]
-id = 8201172721799159619
+id = 4784038005804132003
 name = "0001_migration.sql"
 snapshot_name = "0001_snapshot.toml"

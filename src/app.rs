@@ -1,3 +1,4 @@
+mod products;
 mod projects;
 mod time;
 mod todos;
@@ -60,7 +61,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 card_header(
                     card_title("工数管理")
                     card_description(
-                        "プロジェクトごとに工数を記録し、ROIを計測します。"
+                        "プロダクトとプロジェクトごとに工数を記録します。"
                     )
                 )
                 card_content(
@@ -82,7 +83,16 @@ async fn home(cx: &Cx) -> Result<impl View> {
                             ))
                             href=(href!(projects::page))
                         >
-                            "プロジェクトとROI"
+                            "プロジェクト"
+                        </a>
+                        <a
+                            class=(button_variants(
+                                ButtonVariant::Outline,
+                                ButtonSize::Md,
+                            ))
+                            href=(href!(products::page))
+                        >
+                            "プロダクト"
                         </a>
                         <a
                             class=(button_variants(ButtonVariant::Ghost, ButtonSize::Md))
@@ -97,7 +107,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// Links between the time and project pages.
+/// Links between the time, project, and product pages.
 #[component]
 async fn site_nav(cx: &Cx) -> Result<impl View> {
     Ok(view! {
@@ -106,7 +116,10 @@ async fn site_nav(cx: &Cx) -> Result<impl View> {
                 "工数入力"
             </a>
             <a class="underline underline-offset-4" href=(href!(projects::page))>
-                "プロジェクトとROI"
+                "プロジェクト"
+            </a>
+            <a class="underline underline-offset-4" href=(href!(products::page))>
+                "プロダクト"
             </a>
         </nav>
     })

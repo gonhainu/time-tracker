@@ -37,10 +37,10 @@ pub struct TimeEntry {
 }
 
 impl TimeEntry {
-    /// Returns the newest entries by work date, with their projects loaded.
+    /// Returns the newest entries by work date, with their projects and products loaded.
     pub async fn recent(cx: &Cx) -> Result<Vec<TimeEntry>> {
         let entries = TimeEntry::all()
-            .include(TimeEntry::fields().project())
+            .include(TimeEntry::fields().project().product())
             .order_by((
                 TimeEntry::fields().work_date().desc(),
                 TimeEntry::fields().id().desc(),

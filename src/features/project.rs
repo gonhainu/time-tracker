@@ -1,48 +1,57 @@
-//! Projects, and the return on investment calculated from their recorded time.
+//! Projects, the smallest unit that time is recorded against.
 
 use toasty::stmt::Value;
 use topcoat::{Result, context::Cx};
 
+use super::product::Product;
 use super::time_entry::TimeEntry;
 use crate::db::db;
 
-/// The largest effect amount accepted, which keeps the ROI arithmetic far from overflow.
-const MAX_EFFECT_YEN: i64 = 1_000_000_000_000;
-
-/// The largest hourly rate accepted.
-const MAX_HOURLY_RATE_YEN: i64 = 1_000_000;
-
-/// Something people spend time on.
+/// Work on one product. All of a project's time shares one accounting treatment, so work
+/// that is treated differently belongs in separate projects.
 #[derive(Debug, toasty::Model)]
+#[unique(product_id, name)]
 pub struct Project {
     #[key]
     #[auto]
     pub id: u64,
 
-    #[unique]
+    #[index]
+    pub product_id: u64,
+
+    #[belongs_to(key = product_id, references = id)]
+    pub product: toasty::Deferred<Product>,
+
     pub name: String,
 
-    /// What the project returns, in yen. `None` when it is unknown or, as for internal
-    /// work, does not apply.
-    pub effect_yen: Option<i64>,
+    /// Whether the project's cost is capitalized as an asset. `None` until someone has
+    /// decided.
+    pub capitalized: Option<bool>,
 }
 
-/// A project with its total recorded time.
+/// A project with its product's name and its total recorded time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSummary {
     pub id: u64,
+    pub product_id: u64,
+    pub product_name: String,
     pub name: String,
-    pub effect_yen: Option<i64>,
+    pub capitalized: Option<bool>,
     pub minutes: i64,
 }
 
 impl Project {
-    /// Returns every project, oldest first.
+    /// Returns every project with its product loaded, by product and project name.
     pub async fn list(cx: &Cx) -> Result<Vec<Project>> {
-        let projects = Project::all()
-            .order_by(Project::fields().id().asc())
+        let mut projects = Project::all()
+            .include(Project::fields().product())
             .exec(&mut db(cx))
             .await?;
+        projects.sort_by(|a, b| {
+            let key =
+                |project: &Project| (project.product.get().name.clone(), project.name.clone());
+            key(a).cmp(&key(b))
+        });
         Ok(projects)
     }
 
@@ -51,29 +60,47 @@ impl Project {
     pub async fn save(
         cx: &Cx,
         id: Option<u64>,
+        product_id: &str,
         name: &str,
-        effect: &str,
+        capitalized: &str,
     ) -> Result<std::result::Result<(), String>> {
         let name = name.trim();
         if name.is_empty() {
             return Ok(Err("プロジェクト名を入力してください。".to_owned()));
         }
-        let effect_yen = match parse_effect(effect) {
-            Ok(effect_yen) => effect_yen,
-            Err(message) => return Ok(Err(message)),
+        let Some(capitalized) = parse_capitalized(capitalized) else {
+            return Ok(Err("資産計上の区分を選んでください。".to_owned()));
         };
 
         let mut db = db(cx);
-        let same_name = Project::filter_by_name(name).first().exec(&mut db).await?;
+        let product = match product_id.parse::<u64>() {
+            Ok(id) => Product::filter_by_id(id).first().exec(&mut db).await?,
+            Err(_) => None,
+        };
+        let Some(product) = product else {
+            return Ok(Err("プロダクトを選んでください。".to_owned()));
+        };
+
+        let same_name = Project::filter_by_product_id(product.id)
+            .filter(Project::fields().name().eq(name))
+            .first()
+            .exec(&mut db)
+            .await?;
         if same_name.is_some_and(|project| Some(project.id) != id) {
-            return Ok(Err("同じ名前のプロジェクトがあります。".to_owned()));
+            return Ok(Err(
+                "このプロダクトには同じ名前のプロジェクトがあります。".to_owned()
+            ));
         }
 
         match id {
             None => {
-                toasty::create!(Project { name, effect_yen })
-                    .exec(&mut db)
-                    .await?;
+                toasty::create!(Project {
+                    product_id: product.id,
+                    name,
+                    capitalized,
+                })
+                .exec(&mut db)
+                .await?;
             }
             Some(id) => {
                 let Some(mut project) = Project::filter_by_id(id).first().exec(&mut db).await?
@@ -82,8 +109,9 @@ impl Project {
                 };
                 project
                     .update()
+                    .product_id(product.id)
                     .name(name)
-                    .effect_yen(effect_yen)
+                    .capitalized(capitalized)
                     .exec(&mut db)
                     .await?;
             }
@@ -108,118 +136,97 @@ impl Project {
         Ok(Ok(()))
     }
 
-    /// Returns every project with its total time, oldest first.
+    /// Returns every project with its total time, by product and project name.
     ///
     /// Toasty 0.11 has no typed sum or grouping, so this is raw SQL.
     pub async fn summaries(cx: &Cx) -> Result<Vec<ProjectSummary>> {
         let rows = toasty::sql::query(
-            "SELECT p.id, p.name, p.effect_yen, COALESCE(SUM(t.minutes), 0)::BIGINT \
-             FROM projects p LEFT JOIN time_entries t ON t.project_id = p.id \
-             GROUP BY p.id ORDER BY p.id",
+            "SELECT p.id, d.id, d.name, p.name, p.capitalized, \
+                    COALESCE(SUM(t.minutes), 0)::BIGINT \
+             FROM projects p \
+             JOIN products d ON d.id = p.product_id \
+             LEFT JOIN time_entries t ON t.project_id = p.id \
+             GROUP BY p.id, d.id",
         )
         .exec(&mut db(cx))
         .await?;
 
-        Ok(rows.into_iter().map(summary_from_row).collect())
+        let mut summaries: Vec<_> = rows.into_iter().map(summary_from_row).collect();
+        // Sorted here so the order matches `list`, whatever the database's collation.
+        summaries.sort_by(|a, b| (&a.product_name, &a.name).cmp(&(&b.product_name, &b.name)));
+        Ok(summaries)
     }
 }
 
 /// Reads a row of the query in [`Project::summaries`].
 fn summary_from_row(row: Value) -> ProjectSummary {
-    let Value::Record(mut row) = row else {
+    let Value::Record(row) = row else {
         panic!("a query row is a record, got {row:?}");
     };
-    match (row[0].take(), row[1].take(), row[2].take(), row[3].take()) {
-        (Value::I64(id), Value::String(name), effect, Value::I64(minutes)) => ProjectSummary {
+    match &row[..] {
+        [
+            Value::I64(id),
+            Value::I64(product_id),
+            Value::String(product_name),
+            Value::String(name),
+            capitalized,
+            Value::I64(minutes),
+        ] => ProjectSummary {
             id: id.cast_unsigned(),
-            name,
-            effect_yen: match effect {
-                Value::I64(effect) => Some(effect),
+            product_id: product_id.cast_unsigned(),
+            product_name: product_name.clone(),
+            name: name.clone(),
+            capitalized: match capitalized {
+                Value::Bool(capitalized) => Some(*capitalized),
                 _ => None,
             },
-            minutes,
+            minutes: *minutes,
         },
         row => panic!("unexpected column types: {row:?}"),
     }
 }
 
-impl ProjectSummary {
-    /// The cost of the recorded time, rounded to the nearest yen.
-    pub fn cost_yen(&self, hourly_rate_yen: i64) -> i64 {
-        (self.minutes * hourly_rate_yen + 30) / 60
-    }
+/// The form values for each capitalization choice, with their labels.
+pub const CAPITALIZED_CHOICES: [(&str, &str); 3] =
+    [("undecided", "未判定"), ("yes", "対象"), ("no", "対象外")];
 
-    /// (effect - cost) / cost in percent, or `None` when either side is missing.
-    pub fn roi_percent(&self, hourly_rate_yen: i64) -> Option<f64> {
-        let cost = self.cost_yen(hourly_rate_yen);
-        let effect = self.effect_yen?;
-        #[allow(clippy::cast_precision_loss)]
-        (cost > 0).then(|| (effect - cost) as f64 / cost as f64 * 100.0)
+/// The form value for a capitalization choice.
+pub fn capitalized_value(capitalized: Option<bool>) -> &'static str {
+    match capitalized {
+        None => "undecided",
+        Some(true) => "yes",
+        Some(false) => "no",
     }
 }
 
-/// Parses an optional amount in yen. Blank means unknown.
-fn parse_effect(input: &str) -> std::result::Result<Option<i64>, String> {
-    let input = super::normalize_number(input);
-    if input.is_empty() {
-        return Ok(None);
-    }
-    match input.parse() {
-        Ok(yen) if (0..=MAX_EFFECT_YEN).contains(&yen) => Ok(Some(yen)),
-        _ => Err("効果額は0以上1兆以下の整数(円)で入力してください。".to_owned()),
-    }
+/// The label for a capitalization choice.
+pub fn capitalized_label(capitalized: Option<bool>) -> &'static str {
+    let value = capitalized_value(capitalized);
+    CAPITALIZED_CHOICES
+        .iter()
+        .find(|(choice, _)| *choice == value)
+        .map_or("", |(_, label)| label)
 }
 
-/// Parses an hourly rate in yen, or returns `None` if it is not a usable rate.
-pub fn parse_hourly_rate(input: &str) -> Option<i64> {
-    super::normalize_number(input)
-        .parse()
-        .ok()
-        .filter(|rate| (1..=MAX_HOURLY_RATE_YEN).contains(rate))
+/// Parses a form value. The outer `None` means it is not one of the choices.
+#[allow(clippy::option_option)]
+fn parse_capitalized(value: &str) -> Option<Option<bool>> {
+    [None, Some(true), Some(false)]
+        .into_iter()
+        .find(|choice| capitalized_value(*choice) == value)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn summary(effect_yen: Option<i64>, minutes: i64) -> ProjectSummary {
-        ProjectSummary {
-            id: 1,
-            name: "A".to_owned(),
-            effect_yen,
-            minutes,
+    #[test]
+    fn capitalization_choices_round_trip() {
+        for choice in [None, Some(true), Some(false)] {
+            assert_eq!(parse_capitalized(capitalized_value(choice)), Some(choice));
         }
-    }
-
-    #[test]
-    fn roi_compares_the_effect_with_the_cost() {
-        // 10 hours at 5,000 yen cost 50,000 yen.
-        assert_eq!(summary(Some(80_000), 600).cost_yen(5_000), 50_000);
-        assert_eq!(summary(Some(80_000), 600).roi_percent(5_000), Some(60.0));
-        assert_eq!(summary(Some(25_000), 600).roi_percent(5_000), Some(-50.0));
-        assert_eq!(summary(Some(0), 600).roi_percent(5_000), Some(-100.0));
-    }
-
-    #[test]
-    fn roi_needs_an_effect_and_a_cost() {
-        assert_eq!(summary(None, 600).roi_percent(5_000), None);
-        assert_eq!(summary(Some(80_000), 0).roi_percent(5_000), None);
-    }
-
-    #[test]
-    fn effects_are_optional_whole_yen() {
-        assert_eq!(parse_effect(" "), Ok(None));
-        assert_eq!(parse_effect("1,200,000"), Ok(Some(1_200_000)));
-        assert_eq!(parse_effect("１２０"), Ok(Some(120)));
-        assert!(parse_effect("-1").is_err());
-        assert!(parse_effect("1.5").is_err());
-        assert!(parse_effect("9999999999999").is_err());
-    }
-
-    #[test]
-    fn hourly_rates_are_positive() {
-        assert_eq!(parse_hourly_rate("5,000"), Some(5_000));
-        assert_eq!(parse_hourly_rate("0"), None);
-        assert_eq!(parse_hourly_rate(""), None);
+        assert_eq!(parse_capitalized(""), None);
+        assert_eq!(capitalized_label(Some(true)), "対象");
+        assert_eq!(capitalized_label(None), "未判定");
     }
 }

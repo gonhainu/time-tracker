@@ -36,7 +36,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
             <h1 class="text-3xl font-semibold tracking-tight">"工数入力"</h1>
             if projects.is_empty() {
                 <p class="mt-4">
-                    "先に「プロジェクトとROI」でプロジェクトを登録してください。"
+                    "先に「プロダクト」と「プロジェクト」を登録してください。"
                 </p>
             }
             <form
@@ -85,7 +85,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                         },
                         <option value="">"選択してください"</option>
                         for item in &projects {
-                            <option value=(item.id.to_string())>(&item.name)</option>
+                            <option value=(item.id.to_string())>
+                                (&item.product.get().name)
+                                " / "
+                                (&item.name)
+                            </option>
                         }
                     )
                 </label>
@@ -192,6 +196,7 @@ pub async fn entry_list(
                 <thead>
                     <tr class="border-b border-border">
                         <th class="py-2 pr-3 font-medium">"作業日"</th>
+                        <th class="py-2 pr-3 font-medium">"プロダクト"</th>
                         <th class="py-2 pr-3 font-medium">"プロジェクト"</th>
                         <th class="py-2 pr-3 text-right font-medium">"時間"</th>
                         <th class="py-2 pr-3 font-medium">"メモ"</th>
@@ -208,6 +213,9 @@ pub async fn entry_list(
                         let entry_note = entry.note.clone();
                         <tr id=(format!("entry-{id}")) class="border-b border-border">
                             <td class="py-2 pr-3 whitespace-nowrap">(&entry_date)</td>
+                            <td class="py-2 pr-3">
+                                (&entry.project.get().product.get().name)
+                            </td>
                             <td class="py-2 pr-3">(&entry.project.get().name)</td>
                             <td class="py-2 pr-3 text-right tabular-nums">
                                 (&entry_time)
