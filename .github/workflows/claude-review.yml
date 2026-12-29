@@ -31,13 +31,14 @@ jobs:
 
       # Checkout leaves origin/HEAD unset. Without it the review ignores REVIEW.md.
       - name: Set the default branch
-        run: git remote set-head origin main
+        run: git remote set-head origin ${{ github.event.repository.default_branch }}
 
       # The job's own token replaces the Claude GitHub App, which can also write code.
       - uses: anthropics/claude-code-action@v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          settings: '{"language": "japanese"}'
           prompt: /code-review medium --comment ${{ github.event.pull_request.number }}
           claude_args: >-
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*)"
