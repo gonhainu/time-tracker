@@ -107,7 +107,7 @@ jobs:
 
       - name: Run the E2E tests
         working-directory: e2e
-        run: pnpm test:e2e --reporter list,markdown
+        run: pnpm test:e2e
 
       - name: Upload the report
         if: ${{ !cancelled() }}
@@ -117,7 +117,7 @@ jobs:
           path: |
             e2e/.e2e/report.json
             e2e/.e2e/report.html
-            e2e/.e2e/summary.md
+            e2e/.e2e/report-text.html
             e2e/.e2e/results
             e2e/.e2e/logs
           include-hidden-files: true
@@ -169,43 +169,18 @@ jobs:
           mkdir report
           # There is no report when the job failed before the tests ran.
           gh run download "$GITHUB_RUN_ID" --name e2e-report --dir report || [ "$E2E_RESULT" != success ]
-          cd report
-          if [ -f summary.md ]; then
-            cp summary.md body.md
-          else
-            echo "### 🔴 E2Eテストは、結果を出す前に失敗した" > body.md
-          fi
-          printf '\n[実行ログと全ファイル](%s)\n' "$RUN_URL" >> body.md
-
-          # Each failed test has a page with its steps and the screen at the failure. Ten keep
-          # the document readable. The last section only links to files that are not attached.
-          find results -name trace.md 2>/dev/null | sort | head -n 10 | while read -r trace; do
-            printf '\n---\n\n' >> body.md
-            sed -e '/^## Evidence$/,$d' -e "s#](attempt-#]($(dirname "$trace")/attempt-#g" "$trace" >> body.md
-          done
-
-          attachments=()
-          # Files from the report only, since the pull request's code wrote the paths in the body.
-          while read -r image; do
-            if grep -qF "]($image)" body.md; then
-              attachments+=(--attach "$image")
-            fi
-          done < <(find results -type f -name '*.png' 2>/dev/null)
-          gh pr-artifact publish "$PULL_REQUEST" --name E2Eテスト --body-file body.md \
-            --commit "$HEAD_SHA" "${attachments[@]}"
-
-      # GitHub does not document a size limit, but uploads above about 4 MB are reported to fail
-      # and to break the Artifacts tab. The Markdown results are there either way.
-      - name: Publish the HTML report
-        run: |
           report=report/report.html
           if [ ! -f "$report" ]; then
-            echo "The run wrote no HTML report."
+            report=report/failed.html
+            printf '<!DOCTYPE html><meta charset="utf-8"><p>E2Eテストは、結果を出す前に失敗した。実行ログ: <a href="%s">%s</a></p>\n' \
+              "$RUN_URL" "$RUN_URL" > "$report"
+          # GitHub does not document a size limit, but uploads above about 4 MB are reported to
+          # fail and to break the Artifacts tab.
           elif [ "$(stat -c %s "$report")" -gt 3000000 ]; then
-            echo "::notice::The HTML report is too large to attach. Download it from the e2e-report artifact of this run."
-          else
-            gh pr-artifact publish "$PULL_REQUEST" "$report#E2Eレポート" --commit "$HEAD_SHA"
+            echo "::notice::The report is too large to attach with its screenshots. They are in the e2e-report artifact of this run."
+            report=report/report-text.html
           fi
+          gh pr-artifact publish "$PULL_REQUEST" "$report#E2Eレポート" --commit "$HEAD_SHA"
 
       - name: Publish the screenshots
         if: needs.e2e.result == 'success' && needs.e2e.outputs.screens == 'true'
