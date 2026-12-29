@@ -63,8 +63,10 @@ The screens borrow from the [Digital Agency Design System](https://design.digita
 ```sh
 mise exec -- cargo fmt --check
 mise exec -- cargo clippy --locked --all-targets -- -D warnings
-mise exec -- cargo test --locked
+mise exec -- cargo nextest run --locked
 ```
+
+The tests run on [cargo-nextest](https://nexte.st), which `mise install` installs at the version in [`mise.toml`](mise.toml). CI downloads the same version and verifies it against the checksum in `ci.yml`, so change both together. nextest does not run doctests.
 
 The jobs that build the application run on Arm runners (`ubuntu-26.04-arm`) and use the stable Rust that ships with the runner image. It can be a few weeks older than the one mise installs, so the newest Clippy lints may show up locally first.
 

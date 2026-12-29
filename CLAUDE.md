@@ -23,8 +23,8 @@ mise run db:up                                            # PostgreSQLを起動�
 mise exec -- topcoat dev                                  # 開発サーバーを起動する
 mise exec -- cargo fmt --check
 mise exec -- cargo clippy --locked --all-targets -- -D warnings
-mise exec -- cargo test --locked
-mise exec -- cargo test --locked times_parse              # 名前で絞って実行する
+mise exec -- cargo nextest run --locked
+mise exec -- cargo nextest run --locked times_parse       # 名前で絞って実行する
 mise exec -- cargo run -- toasty migration generate       # モデルの変更から移行を作る
 mise exec -- cargo run -- toasty migration apply
 mise run e2e                                              # ビルドしてE2Eテストを実行する
@@ -66,6 +66,7 @@ git clone --depth 1 https://github.com/digital-go-jp/design-system-example-compo
 
 - Nodeのパッケージ管理はpnpmを使い、npmは使わない。対象は `e2e/` だけである。
 - `package.json` の依存は、`^7.1.2` ではなく `7.1.2` のように完全なバージョンで書く。
+- Rustのテストは `cargo test` ではなくcargo-nextestで実行する。`mise.toml` の版を変えたときは、`ci.yml` のチェックサムも変える。
 - `toasty` と `toasty-cli` は同じバージョンにそろえる。
 - ワークフローの `uses:` は完全なタグで書く。変えたときは `gh actions-lock` で `.github/workflows/actions.lock` を作り直す。手では編集しない。
 
