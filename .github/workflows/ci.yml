@@ -62,13 +62,26 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # Downloads the version in mise.toml. After changing that version, update the checksum.
+      - name: Install cargo-nextest
+        env:
+          SHA256: 991bd6d0abb41769429936b95e3ae3f925e61a6098cc205d73aca3b1bffabe80
+        run: |
+          version="$(sed -n 's/^cargo-nextest = "\(.*\)"$/\1/p' mise.toml)"
+          archive="$RUNNER_TEMP/cargo-nextest.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$version/cargo-nextest-$version-aarch64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - name: Wait for PostgreSQL
         run: |
           timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
             { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
 
       - name: Test
-        run: cargo test --locked
+        run: cargo nextest run --locked --no-fail-fast
 
       - name: Apply migrations to an empty database
         run: cargo run --locked -- toasty migration apply
