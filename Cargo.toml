@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-toasty = { version = "0.11", features = ["postgresql"] }
+jiff = "0.2.23"
+toasty = { version = "0.11", features = ["jiff", "postgresql"] }
 toasty-cli = "0.11"
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread"] }
-topcoat = { version = "0.12.1", default-features = false, features = ["asset", "discover", "font-fontsource", "icon-iconify", "router", "runtime", "serve", "tailwind", "ui", "view"] }
+topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "font-fontsource", "icon-iconify", "router", "runtime", "serve", "tailwind", "ui", "view"] }
 
 [build-dependencies]
 topcoat = { version = "0.12.1", default-features = false, features = ["icon-iconify", "tailwind"] }

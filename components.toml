@@ -19,3 +19,7 @@ file = "src/components/card.rs"
 [registries.topcoat.components.input]
 hash = "sha256:22c01bc78089bfc7e22406af86cfd1e9ba6074f60a169b331dfe3e3882e93912"
 file = "src/components/input.rs"
+
+[registries.topcoat.components.select]
+hash = "sha256:044fb72b888ef18e16ed17feeb495010f9aaad8fde8b0933ff750e66d612c9ff"
+file = "src/components/select.rs"
