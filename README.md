@@ -51,7 +51,8 @@ Then open <http://127.0.0.1:3000>.
 
 The screens borrow from the [Digital Agency Design System](https://design.digital.go.jp/dads/) (DADS) of Japan: its colors, focus indicator, control sizes, and form and table conventions. They do not follow all of it, and leave out the agency's logo and illustrations. This application is not made or endorsed by the Digital Agency.
 
-- [`styles.css`](styles.css) holds the tokens, with the color values of [`@digital-go-jp/design-tokens`](https://www.npmjs.com/package/@digital-go-jp/design-tokens) 2.1.0. There is no dark theme, because DADS does not define one.
+- [`styles/dads.css`](styles/dads.css) is the official Tailwind CSS v4 theme, copied unchanged from [`@digital-go-jp/tailwind-theme-plugin`](https://www.npmjs.com/package/@digital-go-jp/tailwind-theme-plugin) 2.0.0 so that building does not need Node.js. Nothing updates it automatically. To update it, replace the CSS below its first comment with the file from a newer release.
+- [`styles.css`](styles.css) builds on that theme and gives its colors roles, such as `primary` and `border`. There is no dark theme, because DADS does not define one.
 - [`src/components`](src/components) holds the controls. Wrap a control in `field` for its label, required mark, and support text, and put data in `table`.
 - When changing a component, take the states and sizes from the [official HTML examples](https://github.com/digital-go-jp/design-system-example-components-html), whose `develop-component` skill explains their CSS rules.
 
@@ -114,7 +115,7 @@ mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 
 ### Screenshots on pull requests
 
-When a pull request changes the screens (`src/app`, `src/components`, or `styles.css`), [`e2e.yml`](.github/workflows/e2e.yml) attaches a screenshot of every screen to it as a [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Open the pull request's **Artifacts** tab to see them. Later pushes add a version to the same artifact. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks are skipped.
+When a pull request changes the screens (`src/app`, `src/components`, `styles.css`, or `styles`), [`e2e.yml`](.github/workflows/e2e.yml) attaches a screenshot of every screen to it as a [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Open the pull request's **Artifacts** tab to see them. Later pushes add a version to the same artifact. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks are skipped.
 
 [`screens.e2e.ts`](e2e/tests/screens.e2e.ts) lists the screens and the data they show. Running the tests locally writes the same images to `e2e/.e2e/screens`.
 

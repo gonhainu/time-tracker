@@ -325,7 +325,7 @@ pub async fn entry_list(
                             <td>
                                 (&entry_note)
                                 if entry.entered_by_id != entry.member_id {
-                                    <span class="block text-sm text-muted-foreground">
+                                    <span class="block text-dns-14N-130 text-muted-foreground">
                                         "代理入力: "
                                         (&entry.entered_by.get().name)
                                     </span>

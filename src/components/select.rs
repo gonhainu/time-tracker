@@ -7,8 +7,8 @@ use topcoat::{
 
 /// Classes for the select control, with space for a custom dropdown arrow.
 const SELECT: StaticClass = class!(
-    "h-12 w-full appearance-none items-center rounded-lg border border-input",
-    "bg-background pr-10 pl-4 text-left text-base transition-[color,background-color,border-color]",
+    "h-12 w-full appearance-none items-center rounded-8 border border-input",
+    "bg-background pr-10 pl-4 text-left text-std-16N-170 transition-[color,background-color,border-color]",
     "focus-indicator hover:border-foreground",
     "aria-invalid:border-destructive aria-invalid:hover:border-destructive-hover",
     "disabled:pointer-events-none disabled:border-disabled disabled:bg-muted",
@@ -18,17 +18,17 @@ const SELECT: StaticClass = class!(
 /// their native picker.
 const PICKER: StaticClass = class!(
     "[&::picker(select)]:[appearance:base-select]",
-    "[&::picker(select)]:mt-1 [&::picker(select)]:rounded-lg",
+    "[&::picker(select)]:mt-1 [&::picker(select)]:rounded-8",
     "[&::picker(select)]:border [&::picker(select)]:border-border",
     "[&::picker(select)]:bg-popover [&::picker(select)]:p-1",
-    "[&::picker(select)]:text-popover-foreground [&::picker(select)]:shadow-sm",
+    "[&::picker(select)]:text-popover-foreground [&::picker(select)]:shadow-1",
     "[&::picker-icon]:hidden",
     "[&_optgroup>legend]:px-2 [&_optgroup>legend]:py-1.5",
-    "[&_optgroup>legend]:text-sm [&_optgroup>legend]:font-bold",
+    "[&_optgroup>legend]:text-dns-14B-130",
     "[&_optgroup>legend]:text-muted-foreground [&_optgroup>legend]:cursor-default",
     "[&_optgroup>legend]:select-none",
-    "[&_option]:flex [&_option]:items-center [&_option]:gap-2 [&_option]:rounded-md",
-    "[&_option]:px-3 [&_option]:py-2 [&_option]:text-base [&_option]:outline-none",
+    "[&_option]:flex [&_option]:items-center [&_option]:gap-2 [&_option]:rounded-6",
+    "[&_option]:px-3 [&_option]:py-2 [&_option]:text-std-16N-170 [&_option]:outline-none",
     "[&_option:hover]:bg-muted [&_option:focus]:bg-primary-subtle",
     "[&_option:checked]:font-bold",
     "[&_option::checkmark]:order-1 [&_option::checkmark]:ml-auto",

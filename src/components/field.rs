@@ -44,7 +44,7 @@ pub async fn field(
             (attrs)
         >
             <div class="flex flex-wrap items-baseline gap-x-2">
-                <label for=(id) class="font-bold">(label)</label>
+                <label for=(id) class="text-std-16B-170">(label)</label>
                 if required {
                     <span class="text-destructive" aria-hidden="true">"※必須"</span>
                 } else {

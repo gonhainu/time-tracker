@@ -87,13 +87,13 @@ impl ButtonSize {
         match self {
             // Extends the area that responds to a tap to 44px, beyond the visible button.
             Self::Sm => class!(
-                "relative min-h-9 min-w-20 gap-1 rounded-md px-3 py-0.5",
+                "relative min-h-9 min-w-20 gap-1 rounded-6 px-3 py-0.5",
                 "after:absolute after:inset-x-0 after:top-1/2 after:h-11",
                 "after:-translate-y-1/2 after:content-['']",
             ),
-            Self::Md => class!("min-h-12 min-w-24 gap-1 rounded-lg px-4 py-2"),
-            Self::Lg => class!("min-h-14 min-w-34 gap-1 rounded-lg px-4 py-3"),
-            Self::Icon => class!("size-12 rounded-lg"),
+            Self::Md => class!("min-h-12 min-w-24 gap-1 rounded-8 px-4 py-2"),
+            Self::Lg => class!("min-h-14 min-w-34 gap-1 rounded-8 px-4 py-3"),
+            Self::Icon => class!("size-12 rounded-8"),
         }
     }
 }
@@ -102,7 +102,7 @@ impl ButtonSize {
 /// every variant.
 const BASE: StaticClass = class!(
     "inline-flex shrink-0 items-center justify-center border",
-    "text-base leading-none font-bold whitespace-nowrap underline-offset-[0.1875rem]",
+    "text-oln-16B-100 whitespace-nowrap underline-offset-[0.1875rem]",
     "transition-[color,background-color,border-color] select-none focus-indicator",
     "disabled:pointer-events-none",
 );

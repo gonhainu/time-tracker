@@ -148,7 +148,7 @@ async fn site_nav(cx: &Cx) -> Result<impl View> {
                     <li>
                         <a
                             class="flex min-h-14 items-center border-b-4 border-transparent \
-                                px-4 pt-1 leading-[1.3] focus-indicator \
+                                px-4 pt-1 text-dns-16N-130 focus-indicator \
                                 hover:border-foreground hover:bg-muted \
                                 aria-[current=page]:border-primary \
                                 aria-[current=page]:font-bold \

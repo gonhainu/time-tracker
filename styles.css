@@ -1,10 +1,12 @@
 /* The theme, based on the Digital Agency Design System (DADS) of Japan.
 
-   The colors are the values of @digital-go-jp/design-tokens 2.1.0. The sizes and states
-   of the components follow https://design.digital.go.jp/dads/. This application is not
-   made or endorsed by the Digital Agency.
+   It builds on the official Tailwind CSS v4 theme in `styles/dads.css`. The sizes and
+   states of the components follow https://design.digital.go.jp/dads/. This application is
+   not made or endorsed by the Digital Agency.
 
-   Components refer to these tokens only, never to raw colors:
+   For type, corners, and shadows, use the utilities of the official theme directly, such
+   as `text-std-16N-170`, `rounded-8`, and `shadow-1`. For colors, components refer to the
+   roles below, never to the palette (`bg-key-900`) or to raw colors:
 
      --background              the page background
      --foreground              text and iconography on the background
@@ -12,7 +14,8 @@
      --card-foreground         text and iconography on cards and panels
      --popover                 floating menu and popover backgrounds
      --popover-foreground      text and iconography on floating surfaces
-     --muted                   subtle fills: table headers, hovered menu items
+     --muted                   subtle fills: hovered menu items, disabled controls
+     --header                  the background of table headers
      --muted-foreground        secondary text: captions, descriptions, support text
      --primary                 the key color: primary actions, selection, links
      --primary-hover           the key color while hovered
@@ -30,8 +33,6 @@
      --input                   the borders of form controls
      --ring                    the outline of the focus indicator
      --ring-inner              the band between a focused control and its outline
-     --shadow-xs               a subtle shadow for raised controls
-     --shadow-sm               a shadow for floating surfaces: menus
 
    There is no dark theme, because DADS does not define one.
 
@@ -39,15 +40,15 @@
    Fontsource, in the weights 400 and 700 only. */
 
 @import "tailwindcss";
+@import "./styles/dads.css";
 
 /* Scan the project's Rust sources for the Tailwind classes they use. This
    file is installed at the project root, so `./src` is the crate's source. */
 @source "./src/**/*.rs";
 
-/* Expose the tokens as Tailwind utilities (`bg-background`, `text-primary`,
+/* Expose the roles as Tailwind utilities (`bg-background`, `text-primary`,
    `border-border`, ...). */
 @theme inline {
-  --font-sans: "Noto Sans JP", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -55,6 +56,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
+  --color-header: var(--header);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -72,37 +74,34 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-inner: var(--ring-inner);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #1a1a1a;
-  --card: #ffffff;
-  --card-foreground: #1a1a1a;
-  --popover: #ffffff;
-  --popover-foreground: #1a1a1a;
-  --muted: #f2f2f2;
-  --muted-foreground: #666666;
-  --primary: #0017c1;
-  --primary-hover: #00118f;
-  --primary-active: #000060;
-  --primary-subtle: #e8f1fe;
-  --primary-subtle-hover: #c5d7fb;
-  --primary-subtle-active: #9db7f9;
-  --primary-foreground: #ffffff;
-  --destructive: #ec0000;
-  --destructive-hover: #a90000;
-  --destructive-active: #620000;
-  --destructive-foreground: #ffffff;
-  --disabled: #b3b3b3;
-  --border: #949494;
-  --input: #666666;
-  --ring: #000000;
-  --ring-inner: #ffd43d;
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 2px 8px 1px rgb(0 0 0 / 10%), 0 1px 5px 0 rgb(0 0 0 / 30%);
+  --background: var(--color-white);
+  --foreground: var(--color-solid-gray-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-solid-gray-900);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-solid-gray-900);
+  --muted: var(--color-solid-gray-50);
+  --header: var(--color-solid-gray-100);
+  --muted-foreground: var(--color-solid-gray-600);
+  --primary: var(--color-key-900);
+  --primary-hover: var(--color-key-1000);
+  --primary-active: var(--color-key-1200);
+  --primary-subtle: var(--color-key-50);
+  --primary-subtle-hover: var(--color-key-200);
+  --primary-subtle-active: var(--color-key-300);
+  --primary-foreground: var(--color-white);
+  --destructive: var(--color-error-1);
+  --destructive-hover: var(--color-red-1000);
+  --destructive-active: var(--color-red-1200);
+  --destructive-foreground: var(--color-white);
+  --disabled: var(--color-solid-gray-300);
+  --border: var(--color-solid-gray-420);
+  --input: var(--color-solid-gray-600);
+  --ring: var(--color-black);
+  --ring-inner: var(--color-yellow-300);
 }
 
 /* The focus indicator, the same on everything that takes the keyboard focus. DADS does
@@ -126,12 +125,12 @@
 
 @layer base {
   body {
-    @apply bg-background font-sans text-base leading-[1.7] tracking-[0.02em] text-foreground;
+    @apply bg-background font-sans text-std-16N-170 text-foreground;
   }
   h1 {
-    @apply text-[1.75rem] leading-normal font-bold sm:text-[2rem];
+    @apply text-std-28B-150 sm:text-std-32B-150;
   }
   h2 {
-    @apply text-2xl leading-normal font-bold;
+    @apply text-std-24B-150;
   }
 }
