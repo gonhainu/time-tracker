@@ -38,7 +38,7 @@ jobs:
         id: screens
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
-          if ! git diff --quiet HEAD^1 HEAD -- src/app.rs src/app src/components.rs src/components styles.css e2e/tests/screens.e2e.ts; then
+          if ! git diff --quiet HEAD^1 HEAD -- src/app.rs src/app src/components.rs src/components styles.css package.json e2e/tests/screens.e2e.ts; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -57,16 +57,17 @@ jobs:
           test -x "$lld/ld.lld"
           echo "RUSTFLAGS=-Clink-arg=-B$lld -Clink-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
 
-      # Installs the version in e2e/package.json.
+      # Installs the version in package.json.
       - uses: pnpm/action-setup@v6.1.1
-        with:
-          package_json_file: e2e/package.json
 
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      # The build reads the design system's theme from here.
+      - name: Install the Node.js packages
+        run: pnpm install --frozen-lockfile
 
       - uses: Swatinem/rust-cache@v2.9.3
 
@@ -95,11 +96,9 @@ jobs:
       - name: Build the application and its assets
         run: ~/topcoat-cli/bin/topcoat asset bundle
 
-      - name: Install the test runner
+      - name: Install Chromium
         working-directory: e2e
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec e2e-web install chromium --with-deps
+        run: pnpm exec e2e-web install chromium --with-deps
 
       - name: Check types
         working-directory: e2e

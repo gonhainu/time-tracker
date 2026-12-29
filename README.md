@@ -24,6 +24,12 @@ cp .env.example .env
 mise run db:up
 ```
 
+Install the Node.js packages. The build reads the design system's theme from them and fails without it. Repeat this whenever `pnpm-lock.yaml` changes:
+
+```sh
+mise exec -- pnpm install
+```
+
 Create the database tables by applying the migrations:
 
 ```sh
@@ -46,6 +52,15 @@ mise exec -- topcoat dev
 ```
 
 Then open <http://127.0.0.1:3000>.
+
+## Design
+
+The screens borrow from the [Digital Agency Design System](https://design.digital.go.jp/dads/) (DADS) of Japan: its colors, focus indicator, control sizes, and form and table conventions. They do not follow all of it, and leave out the agency's logo and illustrations. This application is not made or endorsed by the Digital Agency.
+
+- [`@digital-go-jp/tailwind-theme-plugin`](https://www.npmjs.com/package/@digital-go-jp/tailwind-theme-plugin) is the official Tailwind CSS v4 theme. pnpm installs it, and Dependabot proposes updates.
+- [`styles.css`](styles.css) builds on that theme and gives its colors roles, such as `primary` and `border`. There is no dark theme, because DADS does not define one.
+- [`src/components`](src/components) holds the controls. Wrap a control in `field` for its label, required mark, and support text, and put data in `table`.
+- When changing a component, take the states and sizes from the [official HTML examples](https://github.com/digital-go-jp/design-system-example-components-html), whose `develop-component` skill explains their CSS rules.
 
 ## Continuous integration
 
@@ -83,7 +98,8 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
 | `toasty/` | The database migrations. Commit them with your code. |
-| `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. |
+| `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. A package of the pnpm workspace. |
+| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The root of the pnpm workspace, with the packages the build needs. |
 
 Pages in `app` use features and components. A feature can use shared components but never imports from `app`, and shared components never import from a feature.
 
@@ -112,7 +128,7 @@ mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 
 - `E2Eテスト`: the result of every test, also when the run fails. Each failed test shows its steps, and the screen when it failed.
 - `E2Eレポート`: the same run as an interactive HTML page. It is left out when it is over 3 MB, which can happen when many tests fail; the run's `e2e-report` artifact still has it.
-- `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, or `screens.e2e.ts`) and the tests pass.
+- `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, the root `package.json`, or `screens.e2e.ts`) and the tests pass.
 
 Open the pull request's **Artifacts** tab to see them. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks and Dependabot are skipped, because their token cannot publish.
 

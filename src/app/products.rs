@@ -8,7 +8,9 @@ use topcoat::{
 
 use super::site_nav;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
+use crate::components::field::field;
 use crate::components::input::input;
+use crate::components::table::table;
 use crate::features::product::Product;
 
 #[page]
@@ -21,11 +23,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-10">
+        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
             site_nav()
-            <h1 class="text-3xl font-semibold tracking-tight">"プロダクト"</h1>
+            <h1>"プロダクト"</h1>
             <form
-                class="mt-6 grid gap-4"
+                class="mt-8 grid gap-6"
                 @submit=$(async |e: Event| {
                     e.prevent_default();
                     let problem = save_product(editing.get(), name.get()).await;
@@ -39,10 +41,13 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     }
                 })
             >
-                <label class="grid gap-1 text-sm">
-                    "プロダクト名"
+                field(
+                    id: "name",
+                    label: "プロダクト名",
+                    required: true,
                     input(
                         attrs: attributes! {
+                            id="name"
                             type="text"
                             name="name"
                             required=""
@@ -50,12 +55,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @input=$(|e: Event| name.set(e.target.value))
                         }
                     )
-                </label>
-                <p
-                    class="text-sm text-destructive"
-                    role="alert"
-                    :hidden=$(error.get().is_empty())
-                >
+                )
+                <p class="error-text" role="alert" :hidden=$(error.get().is_empty())>
                     $(error.get())
                 </p>
                 <div class="flex gap-2">
@@ -85,7 +86,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
             product_table(
                 revision: revision,
                 editing: editing.clone(),
-                name: name,
+                name: name.clone(),
                 error: error
             )
         </main>
@@ -110,11 +111,12 @@ pub async fn product_table(
         if products.is_empty() {
             <p class="mt-8">"まだプロダクトがありません。"</p>
         } else {
-            <table class="mt-8 w-full text-left text-sm">
+            table(
+                attrs: attributes! { class="mt-8" },
                 <thead>
-                    <tr class="border-b border-border">
-                        <th class="py-2 pr-3 font-medium">"プロダクト"</th>
-                        <th></th>
+                    <tr>
+                        <th scope="col">"プロダクト"</th>
+                        <th scope="col"><span class="sr-only">"操作"</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -122,9 +124,9 @@ pub async fn product_table(
                         // Browser code can only capture plain values.
                         let id = product.id;
                         let product_name = product.name.clone();
-                        <tr id=(format!("product-{id}")) class="border-b border-border">
-                            <td class="py-2 pr-3">(&product_name)</td>
-                            <td class="py-2 text-right whitespace-nowrap">
+                        <tr id=(format!("product-{id}"))>
+                            <td>(&product_name)</td>
+                            <td class="text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
                                     size: ButtonSize::Sm,
@@ -163,7 +165,7 @@ pub async fn product_table(
                         </tr>
                     }
                 </tbody>
-            </table>
+            )
         }
     })
 }

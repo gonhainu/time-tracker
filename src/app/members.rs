@@ -8,7 +8,9 @@ use topcoat::{
 
 use super::site_nav;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
+use crate::components::field::field;
 use crate::components::input::input;
+use crate::components::table::table;
 use crate::features::member::Member;
 
 #[page]
@@ -22,11 +24,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-10">
+        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
             site_nav()
-            <h1 class="text-3xl font-semibold tracking-tight">"メンバー"</h1>
+            <h1>"メンバー"</h1>
             <form
-                class="mt-6 grid gap-4"
+                class="mt-8 grid gap-6"
                 @submit=$(async |e: Event| {
                     e.prevent_default();
                     let problem = save_member(editing.get(), name.get(), proxy.get()).await;
@@ -41,10 +43,13 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     }
                 })
             >
-                <label class="grid gap-1 text-sm">
-                    "名前"
+                field(
+                    id: "name",
+                    label: "名前",
+                    required: true,
                     input(
                         attrs: attributes! {
+                            id="name"
                             type="text"
                             name="name"
                             required=""
@@ -52,22 +57,18 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @input=$(|e: Event| name.set(e.target.value))
                         }
                     )
-                </label>
-                <label class="flex items-center gap-2 text-sm">
+                )
+                <label class="flex w-fit items-center gap-2 py-2">
                     <input
                         type="checkbox"
                         name="can_enter_for_others"
-                        class="size-4"
+                        class="size-6 shrink-0 accent-primary focus-indicator"
                         :checked=$(proxy.get())
                         @change=$(|e: Event| proxy.set(e.target.checked))
                     >
                     "他の人の工数を代理で入力できる"
                 </label>
-                <p
-                    class="text-sm text-destructive"
-                    role="alert"
-                    :hidden=$(error.get().is_empty())
-                >
+                <p class="error-text" role="alert" :hidden=$(error.get().is_empty())>
                     $(error.get())
                 </p>
                 <div class="flex gap-2">
@@ -98,8 +99,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
             member_table(
                 revision: revision,
                 editing: editing.clone(),
-                name: name,
-                proxy: proxy,
+                name: name.clone(),
+                proxy: proxy.clone(),
                 error: error
             )
         </main>
@@ -125,12 +126,13 @@ pub async fn member_table(
         if members.is_empty() {
             <p class="mt-8">"まだメンバーがいません。"</p>
         } else {
-            <table class="mt-8 w-full text-left text-sm">
+            table(
+                attrs: attributes! { class="mt-8" },
                 <thead>
-                    <tr class="border-b border-border">
-                        <th class="py-2 pr-3 font-medium">"メンバー"</th>
-                        <th class="py-2 pr-3 font-medium">"代理入力"</th>
-                        <th></th>
+                    <tr>
+                        <th scope="col">"メンバー"</th>
+                        <th scope="col">"代理入力"</th>
+                        <th scope="col"><span class="sr-only">"操作"</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -139,12 +141,12 @@ pub async fn member_table(
                         let id = member.id;
                         let member_name = member.name.clone();
                         let member_proxy = member.can_enter_for_others;
-                        <tr id=(format!("member-{id}")) class="border-b border-border">
-                            <td class="py-2 pr-3">(&member_name)</td>
-                            <td class="py-2 pr-3">
+                        <tr id=(format!("member-{id}"))>
+                            <td>(&member_name)</td>
+                            <td>
                                 (if member_proxy { "できる" } else { "できない" })
                             </td>
-                            <td class="py-2 text-right whitespace-nowrap">
+                            <td class="text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
                                     size: ButtonSize::Sm,
@@ -184,7 +186,7 @@ pub async fn member_table(
                         </tr>
                     }
                 </tbody>
-            </table>
+            )
         }
     })
 }

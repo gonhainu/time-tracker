@@ -8,8 +8,10 @@ use topcoat::{
 
 use super::site_nav;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
+use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::select::select;
+use crate::components::table::table;
 use crate::features::product::Product;
 use crate::features::project::{
     CAPITALIZED_CHOICES, Project, capitalized_label, capitalized_value,
@@ -32,11 +34,11 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-4xl px-4 py-10">
+        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
             site_nav()
-            <h1 class="text-3xl font-semibold tracking-tight">"プロジェクト"</h1>
+            <h1>"プロジェクト"</h1>
             <form
-                class="mt-6 grid gap-4 sm:grid-cols-2"
+                class="mt-8 grid gap-6 sm:grid-cols-2"
                 @submit=$(async |e: Event| {
                     e.prevent_default();
                     let problem = save_project(
@@ -56,10 +58,13 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     }
                 })
             >
-                <label class="grid gap-1 text-sm">
-                    "プロダクト"
+                field(
+                    id: "product",
+                    label: "プロダクト",
+                    required: true,
                     select(
                         attrs: attributes! {
+                            id="product"
                             name="product"
                             required=""
                             :value=$(product.get())
@@ -70,11 +75,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             <option value=(item.id.to_string())>(&item.name)</option>
                         }
                     )
-                </label>
-                <label class="grid gap-1 text-sm">
-                    "プロジェクト名"
+                )
+                field(
+                    id: "name",
+                    label: "プロジェクト名",
+                    required: true,
                     input(
                         attrs: attributes! {
+                            id="name"
                             type="text"
                             name="name"
                             required=""
@@ -82,11 +90,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @input=$(|e: Event| name.set(e.target.value))
                         }
                     )
-                </label>
-                <label class="grid gap-1 text-sm">
-                    "資産計上"
+                )
+                field(
+                    id: "capitalized",
+                    label: "資産計上",
+                    required: false,
                     select(
                         attrs: attributes! {
+                            id="capitalized"
                             name="capitalized"
                             :value=$(capitalized.get())
                             @change=$(|e: Event| capitalized.set(e.target.value))
@@ -95,9 +106,9 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             <option value=(value)>(label)</option>
                         }
                     )
-                </label>
+                )
                 <p
-                    class="text-sm text-destructive sm:col-span-2"
+                    class="error-text sm:col-span-2"
                     role="alert"
                     :hidden=$(error.get().is_empty())
                 >
@@ -128,15 +139,13 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     )
                 </div>
             </form>
-            <h2 class="mt-10 text-xl font-semibold">
-                "プロジェクト別の工数"
-            </h2>
+            <h2 class="mt-12">"プロジェクト別の工数"</h2>
             project_table(
                 revision: revision,
                 editing: editing.clone(),
-                name: name,
-                product: product,
-                capitalized: capitalized,
+                name: name.clone(),
+                product: product.clone(),
+                capitalized: capitalized.clone(),
                 error: error
             )
         </main>
@@ -162,14 +171,15 @@ pub async fn project_table(
         if projects.is_empty() {
             <p class="mt-4">"まだプロジェクトがありません。"</p>
         } else {
-            <table class="mt-4 w-full text-left text-sm">
+            table(
+                attrs: attributes! { class="mt-4" },
                 <thead>
-                    <tr class="border-b border-border">
-                        <th class="py-2 pr-3 font-medium">"プロダクト"</th>
-                        <th class="py-2 pr-3 font-medium">"プロジェクト"</th>
-                        <th class="py-2 pr-3 font-medium">"資産計上"</th>
-                        <th class="py-2 pr-3 text-right font-medium">"工数"</th>
-                        <th></th>
+                    <tr>
+                        <th scope="col">"プロダクト"</th>
+                        <th scope="col">"プロジェクト"</th>
+                        <th scope="col">"資産計上"</th>
+                        <th scope="col" class="text-right">"工数"</th>
+                        <th scope="col"><span class="sr-only">"操作"</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -181,16 +191,16 @@ pub async fn project_table(
                         let project_capitalized = capitalized_value(project.capitalized).to_owned(
 
                         );
-                        <tr id=(format!("project-{id}")) class="border-b border-border">
-                            <td class="py-2 pr-3">(&project.product_name)</td>
-                            <td class="py-2 pr-3">(&project_name)</td>
-                            <td class="py-2 pr-3 whitespace-nowrap">
+                        <tr id=(format!("project-{id}"))>
+                            <td>(&project.product_name)</td>
+                            <td>(&project_name)</td>
+                            <td class="whitespace-nowrap">
                                 (capitalized_label(project.capitalized))
                             </td>
-                            <td class="py-2 pr-3 text-right tabular-nums">
+                            <td class="text-right tabular-nums">
                                 (format_minutes(project.minutes))
                             </td>
-                            <td class="py-2 text-right whitespace-nowrap">
+                            <td class="text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
                                     size: ButtonSize::Sm,
@@ -231,8 +241,8 @@ pub async fn project_table(
                         </tr>
                     }
                 </tbody>
-            </table>
-            <p class="mt-3 text-sm text-muted-foreground">
+            )
+            <p class="mt-3 text-muted-foreground">
                 "資産計上の区分はプロジェクトの工数すべてに適用されます。\
                  扱いが異なる作業は、プロジェクトを分けてください。"
             </p>

@@ -19,7 +19,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
 
     Ok(view! {
         <main class="mx-auto max-w-2xl px-4 py-16">
-            <h1 class="text-3xl font-semibold tracking-tight">"Todos"</h1>
+            <h1>"Todos"</h1>
             <form
                 class="mt-4 flex gap-2"
                 @submit=$(async |e: Event| {

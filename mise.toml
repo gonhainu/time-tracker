@@ -30,4 +30,4 @@ run = "docker compose exec postgres psql -U time_tracker -d time_tracker"
 
 [tasks.e2e]
 description = "Build the application and run the E2E tests"
-run = ["topcoat asset bundle", "pnpm --dir e2e install --frozen-lockfile", "pnpm --dir e2e run test:e2e"]
+run = ["pnpm install --frozen-lockfile", "topcoat asset bundle", "pnpm --dir e2e run test:e2e"]

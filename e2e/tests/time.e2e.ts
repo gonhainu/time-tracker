@@ -23,7 +23,7 @@ async function fillEntry(screen: Screen, { date, project, time, note }: Entry) {
   await screen.getByLabel('作業日').fill(date);
   await screen.getByLabel('プロジェクト').selectOption(`${product} / ${project}`);
   await screen.getByLabel('時間').fill(time);
-  await screen.getByLabel('メモ(任意)').fill(note);
+  await screen.getByLabel('メモ').fill(note);
 }
 
 // By part of the text, because the note shares its cell with who entered the time.

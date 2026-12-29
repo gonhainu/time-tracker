@@ -1,8 +1,13 @@
-/* Neutral, the built-in Topcoat theme.
+/* The theme, based on the Digital Agency Design System (DADS) of Japan.
 
-   The theme is a small set of design tokens. Components refer to tokens only,
-   never to raw colors, so a project restyles itself by editing the values in
-   `:root` and `.dark` below.
+   It builds on the official Tailwind CSS v4 theme, which `pnpm install` puts in
+   `node_modules`. The sizes and states of the components follow
+   https://design.digital.go.jp/dads/. This application is not made or endorsed by the
+   Digital Agency.
+
+   For type, corners, and shadows, use the utilities of the official theme directly, such
+   as `text-std-16N-170`, `rounded-8`, and `shadow-1`. For colors, components refer to the
+   roles below, never to the palette (`bg-key-900`) or to raw colors:
 
      --background              the page background
      --foreground              text and iconography on the background
@@ -10,140 +15,123 @@
      --card-foreground         text and iconography on cards and panels
      --popover                 floating menu and popover backgrounds
      --popover-foreground      text and iconography on floating surfaces
-     --muted-foreground        secondary text: captions, descriptions, placeholders
-     --primary                 the emphasis color: primary actions, selection, highlights
+     --muted                   subtle fills: hovered menu items, disabled controls
+     --header                  the background of table headers
+     --muted-foreground        secondary text: captions, descriptions, support text
+     --primary                 the key color: primary actions, selection, links
+     --primary-hover           the key color while hovered
+     --primary-active          the key color while pressed
+     --primary-subtle          the faintest tint of the key color
+     --primary-subtle-hover    the tint behind hovered outline buttons
+     --primary-subtle-active   the tint behind pressed outline buttons
      --primary-foreground      text on a primary-filled surface
      --destructive             destructive actions and error states
+     --destructive-hover       destructive actions while hovered
+     --destructive-active      destructive actions while pressed
      --destructive-foreground  text on a destructive-filled surface
-     --border                  hairline borders and dividers
-     --ring                    the focus ring
-     --sidebar                 the sidebar background
-     --sidebar-foreground      sidebar text and icons
-     --sidebar-primary         primary actions inside the sidebar
-     --sidebar-primary-foreground  text on sidebar primary actions
-     --sidebar-accent          sidebar hover and selected backgrounds
-     --sidebar-accent-foreground   text on sidebar accents
-     --sidebar-border          sidebar borders and dividers
-     --sidebar-ring            sidebar focus rings
-     --shadow-xs               a subtle shadow for raised controls
-     --shadow-sm               a shadow for raised surfaces: cards, menus
+     --disabled                the fill or text of disabled controls
+     --border                  dividers, at least 3:1 against the background
+     --input                   the borders of form controls
+     --ring                    the outline of the focus indicator
+     --ring-inner              the band between a focused control and its outline
 
-   Shadows are disabled by default. To enable them, replace the shadow values
-   in `:root` and `.dark` with the commented values beside them. Use `0 0 #0000`
-   to disable a shadow. Tailwind combines shadows and focus rings in one
-   `box-shadow`, so `none` would also break the ring.
-
-   Components derive hover and press states from their fill or foreground
-   color at reduced opacity. The sidebar has its own accent token for
-   interactive rows, so it can be themed independently.
+   There is no dark theme, because DADS does not define one.
 
    The Noto Sans JP font is not bundled here; `src/app.rs` loads it from
-   Fontsource. */
+   Fontsource, in the weights 400 and 700 only. */
 
 @import "tailwindcss";
+@import "@digital-go-jp/tailwind-theme-plugin/v4";
 
 /* Scan the project's Rust sources for the Tailwind classes they use. This
    file is installed at the project root, so `./src` is the crate's source. */
 @source "./src/**/*.rs";
 
-/* Dark mode is opted into by putting the `dark` class on an ancestor,
-   typically <html>. */
-@custom-variant dark (&:is(.dark *));
-
-/* Expose the tokens as Tailwind utilities (`bg-background`, `text-primary`,
-   `border-border`, ...). The indirection through plain variables on `:root`
-   and `.dark` is what lets the values swap when the color scheme changes. */
+/* Expose the roles as Tailwind utilities (`bg-background`, `text-primary`,
+   `border-border`, ...). */
 @theme inline {
-  --font-sans: "Noto Sans JP", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-header: var(--header);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-subtle-hover: var(--primary-subtle-hover);
+  --color-primary-subtle-active: var(--primary-subtle-active);
   --color-primary-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-active: var(--destructive-active);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-disabled: var(--disabled);
   --color-border: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
+  --color-ring-inner: var(--ring-inner);
 }
 
 :root {
-  --background: oklch(0.9875 0.003 260);
-  --foreground: oklch(0.24 0.012 260);
-  --card: oklch(0.995 0.003 260);
-  --card-foreground: oklch(0.24 0.012 260);
-  --popover: oklch(0.995 0.003 260);
-  --popover-foreground: oklch(0.24 0.012 260);
-  --muted-foreground: oklch(0.51 0.014 260);
-  --primary: oklch(0.21 0.02 260);
-  --primary-foreground: oklch(0.985 0.003 260);
-  --destructive: oklch(0.55 0.2 27);
-  --destructive-foreground: oklch(0.99 0.012 27);
-  --border: oklch(0.9 0.008 260);
-  --ring: oklch(0.32 0.02 260);
-  --sidebar: oklch(0.995 0.003 260);
-  --sidebar-foreground: oklch(0.24 0.012 260);
-  --sidebar-primary: oklch(0.21 0.02 260);
-  --sidebar-primary-foreground: oklch(0.985 0.003 260);
-  --sidebar-accent: color-mix(in oklab, var(--sidebar-foreground) 10%, var(--sidebar));
-  --sidebar-accent-foreground: oklch(0.24 0.012 260);
-  --sidebar-border: oklch(0.9 0.008 260);
-  --sidebar-ring: oklch(0.32 0.02 260);
-  /* Use these values to enable shadows:
-  --shadow-xs: 0 1px 2px oklch(0.24 0.02 260 / 12%);
-  --shadow-sm:
-    0 1px 2px oklch(0.24 0.02 260 / 10%),
-    0 2px 8px -2px oklch(0.24 0.02 260 / 9%); */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
+  --background: var(--color-white);
+  --foreground: var(--color-solid-gray-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-solid-gray-900);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-solid-gray-900);
+  --muted: var(--color-solid-gray-50);
+  --header: var(--color-solid-gray-100);
+  --muted-foreground: var(--color-solid-gray-600);
+  --primary: var(--color-key-900);
+  --primary-hover: var(--color-key-1000);
+  --primary-active: var(--color-key-1200);
+  --primary-subtle: var(--color-key-50);
+  --primary-subtle-hover: var(--color-key-200);
+  --primary-subtle-active: var(--color-key-300);
+  --primary-foreground: var(--color-white);
+  --destructive: var(--color-error-1);
+  --destructive-hover: var(--color-red-1000);
+  --destructive-active: var(--color-red-1200);
+  --destructive-foreground: var(--color-white);
+  --disabled: var(--color-solid-gray-300);
+  --border: var(--color-solid-gray-420);
+  --input: var(--color-solid-gray-600);
+  --ring: var(--color-black);
+  --ring-inner: var(--color-yellow-300);
 }
 
-.dark {
-  --background: oklch(0.17 0.012 260);
-  --foreground: oklch(0.93 0.006 260);
-  --card: oklch(0.22 0.012 260);
-  --card-foreground: oklch(0.93 0.006 260);
-  --popover: oklch(0.22 0.012 260);
-  --popover-foreground: oklch(0.93 0.006 260);
-  --muted-foreground: oklch(0.68 0.012 260);
-  --primary: oklch(0.92 0.008 260);
-  --primary-foreground: oklch(0.21 0.015 260);
-  --destructive: oklch(0.66 0.18 25);
-  --destructive-foreground: oklch(0.14 0.02 25);
-  --border: oklch(0.3 0.012 260);
-  --ring: oklch(0.6 0.02 260);
-  --sidebar: oklch(0.22 0.012 260);
-  --sidebar-foreground: oklch(0.93 0.006 260);
-  --sidebar-primary: oklch(0.92 0.008 260);
-  --sidebar-primary-foreground: oklch(0.21 0.015 260);
-  --sidebar-accent: color-mix(in oklab, var(--sidebar-foreground) 10%, var(--sidebar));
-  --sidebar-accent-foreground: oklch(0.93 0.006 260);
-  --sidebar-border: oklch(0.3 0.012 260);
-  --sidebar-ring: oklch(0.6 0.02 260);
-  /* Use these values to enable shadows:
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 35%);
-  --shadow-sm:
-    0 1px 2px oklch(0 0 0 / 35%),
-    0 2px 8px -2px oklch(0 0 0 / 30%); */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
+/* The focus indicator, the same on everything that takes the keyboard focus. DADS does
+   not allow changing it. The two colors keep it visible on any background. */
+@utility focus-indicator {
+  &:focus-visible {
+    outline: 0.25rem solid var(--ring);
+    outline-offset: 0.125rem;
+    box-shadow: 0 0 0 0.125rem var(--ring-inner);
+  }
+}
+
+/* The message that explains why a form could not be saved. The mark tells it apart from
+   other text without relying on its color. */
+@utility error-text {
+  color: var(--destructive);
+  &::before {
+    content: "\FF0A";
+  }
 }
 
 @layer base {
   body {
-    @apply bg-background font-sans text-foreground;
+    @apply bg-background font-sans text-std-16N-170 text-foreground;
+  }
+  h1 {
+    @apply text-std-28B-150 sm:text-std-32B-150;
+  }
+  h2 {
+    @apply text-std-24B-150;
   }
 }

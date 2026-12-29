@@ -6,24 +6,27 @@ use topcoat::{
 
 /// Classes for the input's dimensions, border, and interaction states.
 const INPUT: StaticClass = class!(
-    "h-9 w-full min-w-0 rounded-lg border border-border bg-transparent px-3",
-    "text-sm transition-colors outline-none",
+    "h-12 w-full min-w-0 rounded-8 border border-input bg-background px-4",
+    "text-std-16N-170 transition-[color,background-color,border-color] focus-indicator",
+    "hover:border-foreground",
     "placeholder:text-muted-foreground",
-    "file:mr-3 file:h-full file:border-0 file:bg-transparent file:text-sm file:font-medium",
-    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-    "aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
-    "focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+    "file:mr-3 file:h-full file:border-0 file:bg-transparent file:text-oln-16B-100",
+    "aria-invalid:border-destructive aria-invalid:hover:border-destructive-hover",
+    "disabled:pointer-events-none disabled:border-disabled disabled:bg-muted",
 );
 
 /// A styled input.
 ///
 /// Pass input attributes and event handlers through `attrs`. Extra classes are added to
 /// the input's classes. It fills its container by default. Set `aria-invalid="true"` to
-/// show the error border and focus ring.
+/// show the error border.
+///
+/// Do not explain the expected input in a placeholder, which disappears while typing. Pass
+/// it as the support text of a [`field`](super::field::field) instead.
 ///
 /// ```ignore
 /// view! {
-///     input(attrs: attributes! { type="email" placeholder="you@example.com" })
+///     input(attrs: attributes! { type="email" name="email" })
 /// }
 /// ```
 #[component]

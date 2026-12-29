@@ -1,0 +1,9 @@
+packages:
+  - e2e
+
+# Pin exact versions when adding a package.
+saveExact: true
+
+# The Tailwind CLI that `build.rs` downloads has its own copy of Tailwind CSS. The theme's
+# peer dependency would install a second one, with a version of its own to maintain.
+autoInstallPeers: false
