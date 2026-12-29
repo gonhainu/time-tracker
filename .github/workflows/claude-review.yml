@@ -30,11 +30,8 @@ jobs:
           persist-credentials: false
 
       # Checkout leaves origin/HEAD unset. Without it the review ignores REVIEW.md.
-      - name: Prepare the review
-        id: prepare
-        run: |
-          git remote set-head origin ${{ github.event.repository.default_branch }}
-          echo "started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - name: Set the default branch
+        run: git remote set-head origin ${{ github.event.repository.default_branch }}
 
       # The job's own token replaces the Claude GitHub App, which can also write code.
       - uses: anthropics/claude-code-action@v1.0.298
@@ -46,30 +43,22 @@ jobs:
           prompt: /code-review medium --comment ${{ github.event.pull_request.number }}
           claude_args: --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*)"
 
-      # `/code-review --comment` posts nothing when it has no findings or cannot post them.
-      # Post its output in that case, so that every successful run leaves a comment.
-      - name: Post the output if there are no inline comments
+      # `/code-review --comment` can succeed without posting its findings, and posts nothing
+      # when it has none. Always post its output, so that no result is lost.
+      - name: Post the review output
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
-          STARTED_AT: ${{ steps.prepare.outputs.started_at }}
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
-          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/comments?since=$STARTED_AT&per_page=100" \
-            | jq -s --arg start "$STARTED_AT" '[.[][] | select(.user.login == "github-actions[bot]" and .created_at >= $start)] | length')
-          echo "Inline comments: $count"
-          if [ "$count" -gt 0 ]; then
-            exit 0
-          fi
-
           output=""
           if [ -s "$EXECUTION_FILE" ]; then
-            output=$(jq -r '[.[] | select(.type == "result")] | last | .result // "" | .[0:60000]' "$EXECUTION_FILE")
+            output=$(jq -r '[.[] | select(.type == "result" and .subtype == "success" and .is_error != true)] | last | .result // "" | .[0:60000]' "$EXECUTION_FILE")
           fi
           if [ -z "$output" ]; then
-            echo "::error::The review posted no comments and returned no output."
+            echo "::error::The review returned no output."
             exit 1
           fi
-          printf '## Claudeのレビュー\n\n行へのコメントは投稿されなかった。レビューの出力は次のとおりである。\n\n%s\n' "$output" \
+          printf '## Claudeのレビュー\n\n%s\n' "$output" \
             | gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/comments" -F body=@- --jq .html_url
