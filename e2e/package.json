@@ -1,0 +1,21 @@
+{
+  "name": "time-tracker-e2e",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": "^22.22.3 || >=24.8.0"
+  },
+  "scripts": {
+    "test:e2e": "e2e run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@e2e-dev/web": "0.17.2",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "e2e": "0.26.1",
+    "pg": "8.23.1",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,39 @@
+version: 2
+
+updates:
+  # Also updates .github/workflows/actions.lock.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      # toasty and toasty-cli must stay on the same version.
+      toasty:
+        patterns: ["toasty*"]
+
+  # Covers pnpm.
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      # @e2e-dev/web needs a matching version of e2e.
+      e2e:
+        patterns: ["e2e", "@e2e-dev/*"]
