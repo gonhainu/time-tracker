@@ -84,14 +84,14 @@ pub async fn entries_csv(cx: &Cx, period: Period) -> Result<String> {
             entry.id.to_string(),
             entry.work_date.to_string(),
             entry.member_id.to_string(),
-            entry.member.get().name.clone(),
+            text(&entry.member.get().name),
             project.product_id.to_string(),
-            project.product.get().name.clone(),
+            text(&project.product.get().name),
             project.id.to_string(),
-            project.name.clone(),
+            text(&project.name),
             capitalized_label(project.capitalized).to_owned(),
             entry.minutes.to_string(),
-            entry.note.clone(),
+            text(&entry.note),
         ]
     }));
     Ok(csv(&rows))
@@ -124,7 +124,7 @@ pub async fn member_totals_csv(cx: &Cx, period: Period) -> Result<String> {
         match &row[..] {
             [Value::I64(id), Value::String(name), Value::I64(minutes)] => [
                 id.to_string(),
-                name.clone(),
+                text(name),
                 period.from.to_string(),
                 period.to.to_string(),
                 minutes.to_string(),
@@ -143,6 +143,19 @@ fn csv<const N: usize>(rows: &[[String; N]]) -> String {
         csv.push_str("\r\n");
     }
     csv
+}
+
+/// Returns free text that spreadsheets do not run as a formula. A leading `'` is added to
+/// text that starts with a character OWASP lists for CSV injection. The full-width ones
+/// can start a formula in Japanese environments.
+fn text(value: &str) -> String {
+    const FORMULA_STARTS: [char; 11] =
+        ['=', '+', '-', '@', '\t', '\r', '\n', '＝', '＋', '－', '＠'];
+    if value.starts_with(FORMULA_STARTS) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    }
 }
 
 /// Quotes a value that would otherwise break its row.
@@ -188,17 +201,31 @@ mod tests {
 
     #[test]
     fn csv_quotes_only_values_that_need_it() {
-        let rows = [
-            ["1", "照合"],
-            ["2", "a,b"],
-            ["3", "\"a\""],
-            ["4", "a\nb"],
-            ["5", "=1+1"],
-        ]
-        .map(|row| row.map(str::to_owned));
+        let rows = [["1", "照合"], ["2", "a,b"], ["3", "\"a\""], ["4", "a\nb"]]
+            .map(|row| row.map(str::to_owned));
         assert_eq!(
             csv(&rows),
-            "\u{feff}1,照合\r\n2,\"a,b\"\r\n3,\"\"\"a\"\"\"\r\n4,\"a\nb\"\r\n5,=1+1\r\n"
+            "\u{feff}1,照合\r\n2,\"a,b\"\r\n3,\"\"\"a\"\"\"\r\n4,\"a\nb\"\r\n"
         );
+    }
+
+    #[test]
+    fn text_that_starts_like_a_formula_gets_an_apostrophe() {
+        for value in [
+            "=1+1", "+1", "-1", "- 照合", "@a", "\ta", "\ra", "\na", "＝1", "＋1", "－1", "＠a",
+        ] {
+            assert_eq!(text(value), format!("'{value}"));
+        }
+        for value in [
+            "", "照合", "a=1", "1+1", "a-b", "a@b", " =1", "'=1", "a\n=1", "ー",
+        ] {
+            assert_eq!(text(value), value);
+        }
+    }
+
+    #[test]
+    fn apostrophes_go_inside_the_quotes() {
+        let rows = [[text("=1,\"a\"")], [text("\na")]];
+        assert_eq!(csv(&rows), "\u{feff}\"'=1,\"\"a\"\"\"\r\n\"'\na\"\r\n");
     }
 }
