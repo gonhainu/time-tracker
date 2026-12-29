@@ -26,9 +26,6 @@ jobs:
           persist-credentials: false
 
       - uses: github/gh-actions-lock@verify/v0.5.1
-        with:
-          args: --no-interactive
-      - run: base64 -w0 .github/workflows/actions.lock
 
   check:
     runs-on: ubuntu-latest
