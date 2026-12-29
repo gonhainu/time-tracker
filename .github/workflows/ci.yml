@@ -18,7 +18,7 @@ env:
 jobs:
   # The runner uses the commits in actions.lock. Check them against upstream too.
   lockfile:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
@@ -28,7 +28,7 @@ jobs:
       - uses: github/gh-actions-lock@verify/v0.5.1
 
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
 
     env:
