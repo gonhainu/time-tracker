@@ -25,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - run: mv ci.yml.tmp .github/workflows/ci.yml
+
       - uses: github/gh-actions-lock@verify/v0.5.1
         with:
           args: --no-interactive
@@ -60,9 +62,6 @@ jobs:
 
       - name: Check formatting
         run: cargo fmt --check
-
-      # Installs the version in package.json.
-      - uses: pnpm/action-setup@v6.1.1
 
       # The build reads the design system's theme from here. The E2E tests' packages are not needed.
       - name: Install the theme
