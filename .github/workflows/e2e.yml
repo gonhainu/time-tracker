@@ -19,6 +19,8 @@ jobs:
   e2e:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
+    outputs:
+      screens: ${{ steps.screens.outputs.changed }}
 
     env:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
@@ -27,7 +29,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # On a pull request, HEAD is a merge commit whose first parent is the base branch.
+          fetch-depth: 2
           persist-credentials: false
+
+      # Forks are skipped because their token cannot publish.
+      - name: Check whether the pull request changes the screens
+        id: screens
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- src/app.rs src/app src/components.rs src/components styles.css e2e/tests/screens.e2e.ts; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # Pulls the image while the next steps run.
       - name: Start PostgreSQL in the background
@@ -113,3 +126,48 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Upload the screenshots
+        if: steps.screens.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: screens
+          path: e2e/.e2e/screens
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  # Publishes the screenshots to the pull request's Artifacts tab. This is a job of its own
+  # because it needs write access, which the job that runs the pull request's code must not have.
+  screens:
+    needs: e2e
+    if: needs.e2e.outputs.screens == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write # To upload images.
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Download the screenshots
+        run: gh run download "$GITHUB_RUN_ID" --name screens --dir screens
+
+      - name: Install the publisher
+        run: gh extension install github/gh-pr-artifact --pin v0.5.1
+
+      # Publishing the same name again adds a version to the artifact.
+      - name: Publish the screenshots
+        env:
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          attachments=()
+          for image in screens/*.png; do
+            attachments+=(--attach "$image")
+          done
+          gh pr-artifact publish "$PULL_REQUEST" --name 画面 --body-file screens/screens.md \
+            --commit "$HEAD_SHA" "${attachments[@]}"

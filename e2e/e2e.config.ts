@@ -14,7 +14,8 @@ export default defineConfig({
   targets: [
     {
       name: 'chromium',
-      engine: web({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' }),
+      // Doubles the resolution of screenshots, so text in them stays sharp.
+      engine: web({ deviceScaleFactor: 2, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' }),
       app: {
         // Port 0 takes a free port, so a running `topcoat dev` does not get in the way.
         url: 'http://127.0.0.1:0',
