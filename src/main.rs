@@ -17,5 +17,7 @@ async fn main() {
         return;
     }
 
-    topcoat::start(app::router().with(db).build()).await.unwrap();
+    topcoat::start(app::router().with(db).build())
+        .await
+        .unwrap();
 }
