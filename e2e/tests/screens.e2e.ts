@@ -18,11 +18,14 @@ type Shot = {
 
 const product = '会計システム';
 
-const waitForText = (text: string) => (screen: Screen) => screen.getByText(text).waitFor();
-
 /** Every screen, in the order that the report shows them. Add new screens here. */
 const shots: Shot[] = [
-  { file: 'home', title: 'ホーム', path: '/', prepare: waitForText('工数管理') },
+  {
+    file: 'home',
+    title: 'ホーム',
+    path: '/',
+    prepare: (screen) => screen.getByText('工数管理').waitFor(),
+  },
   {
     file: 'time',
     title: '工数入力',
@@ -60,7 +63,6 @@ const shots: Shot[] = [
     path: '/members',
     prepare: (screen) => screen.getByRole('cell', '佐藤').waitFor(),
   },
-  { file: 'todos', title: 'Todo', path: '/todos', prepare: waitForText('Nothing to do.') },
 ];
 
 async function choose(screen: Screen, name: string) {
