@@ -93,7 +93,7 @@ cd e2e
 mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 ```
 
-CI runs the same tests after the other checks pass, and keeps the report as an artifact.
+CI runs the same tests after the other checks pass, and keeps the report as an artifact. They share one job with those checks, so the application is built and billed once.
 
 When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
 
