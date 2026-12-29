@@ -121,6 +121,7 @@ jobs:
           name: e2e-report
           path: |
             e2e/.e2e/report.json
+            e2e/.e2e/report.html
             e2e/.e2e/summary.md
             e2e/.e2e/results
             e2e/.e2e/logs
@@ -197,6 +198,19 @@ jobs:
           done < <(find results -type f -name '*.png' 2>/dev/null)
           gh pr-artifact publish "$PULL_REQUEST" --name E2Eテスト --body-file body.md \
             --commit "$HEAD_SHA" "${attachments[@]}"
+
+      # GitHub does not document a size limit, but uploads above about 4 MB are reported to fail
+      # and to break the Artifacts tab. The Markdown results are there either way.
+      - name: Publish the HTML report
+        run: |
+          report=report/report.html
+          if [ ! -f "$report" ]; then
+            echo "The run wrote no HTML report."
+          elif [ "$(stat -c %s "$report")" -gt 3000000 ]; then
+            echo "::notice::The HTML report is too large to attach. Download it from the e2e-report artifact of this run."
+          else
+            gh pr-artifact publish "$PULL_REQUEST" "$report#E2Eレポート" --commit "$HEAD_SHA"
+          fi
 
       - name: Publish the screenshots
         if: needs.e2e.result == 'success' && needs.e2e.outputs.screens == 'true'
