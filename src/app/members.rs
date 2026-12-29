@@ -16,6 +16,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     // The member being edited, or 0 for a new one. Ids start at 1.
     let editing = signal(cx, || 0u64);
     let name = signal(cx, String::new);
+    let proxy = signal(cx, || false);
     let error = signal(cx, String::new);
     // Increased after every change, so the table renders again.
     let revision = signal(cx, || 0u32);
@@ -28,13 +29,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 class="mt-6 grid gap-4"
                 @submit=$(async |e: Event| {
                     e.prevent_default();
-                    let problem = save_member(editing.get(), name.get()).await;
+                    let problem = save_member(editing.get(), name.get(), proxy.get()).await;
                     if problem.is_some() {
                         error.set(problem.unwrap());
                     } else {
                         error.set("".to_owned());
                         editing.set(0u64);
                         name.set("".to_owned());
+                        proxy.set(false);
                         revision.increment();
                     }
                 })
@@ -50,6 +52,16 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @input=$(|e: Event| name.set(e.target.value))
                         }
                     )
+                </label>
+                <label class="flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        name="can_enter_for_others"
+                        class="size-4"
+                        :checked=$(proxy.get())
+                        @change=$(|e: Event| proxy.set(e.target.checked))
+                    >
+                    "他の人の工数を代理で入力できる"
                 </label>
                 <p
                     class="text-sm text-destructive"
@@ -75,6 +87,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @click=$(|_e: Event| {
                                 editing.set(0u64);
                                 name.set("".to_owned());
+                                proxy.set(false);
                                 error.set("".to_owned());
                             })
                         },
@@ -86,6 +99,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 revision: revision,
                 editing: editing.clone(),
                 name: name,
+                proxy: proxy,
                 error: error
             )
         </main>
@@ -100,6 +114,7 @@ pub async fn member_table(
     revision: Signal<u32>,
     editing: Signal<u64>,
     name: Signal<String>,
+    proxy: Signal<bool>,
     error: Signal<String>,
 ) -> Result<impl View> {
     // Reading the revision on the server makes the table depend on it.
@@ -114,6 +129,7 @@ pub async fn member_table(
                 <thead>
                     <tr class="border-b border-border">
                         <th class="py-2 pr-3 font-medium">"メンバー"</th>
+                        <th class="py-2 pr-3 font-medium">"代理入力"</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -122,8 +138,12 @@ pub async fn member_table(
                         // Browser code can only capture plain values.
                         let id = member.id;
                         let member_name = member.name.clone();
+                        let member_proxy = member.can_enter_for_others;
                         <tr id=(format!("member-{id}")) class="border-b border-border">
                             <td class="py-2 pr-3">(&member_name)</td>
+                            <td class="py-2 pr-3">
+                                (if member_proxy { "できる" } else { "できない" })
+                            </td>
                             <td class="py-2 text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
@@ -133,6 +153,7 @@ pub async fn member_table(
                                         @click=$(|_e: Event| {
                                             editing.set(id);
                                             name.set(member_name);
+                                            proxy.set(member_proxy);
                                             error.set("".to_owned());
                                         })
                                     },
@@ -168,16 +189,22 @@ pub async fn member_table(
     })
 }
 
-/// Adds a member, or renames the one with the given id if it is not 0. Returns a
+/// Adds a member, or updates the one with the given id if it is not 0. Returns a
 /// message for the user if the input cannot be saved.
 #[procedure]
-pub async fn save_member(cx: &Cx, id: u64, name: String) -> Result<Option<String>> {
+pub async fn save_member(
+    cx: &Cx,
+    id: u64,
+    name: String,
+    can_enter_for_others: bool,
+) -> Result<Option<String>> {
     let id = (id != 0).then_some(id);
-    Ok(Member::save(cx, id, &name).await?.err())
+    Ok(Member::save(cx, id, &name, can_enter_for_others)
+        .await?
+        .err())
 }
 
-/// Removes a member who has no recorded time. Returns a message for the user if they have
-/// some.
+/// Removes a member. Returns a message for the user if recorded time refers to them.
 #[procedure]
 pub async fn remove_member(cx: &Cx, id: u64) -> Result<Option<String>> {
     Ok(Member::remove(cx, id).await?.err())

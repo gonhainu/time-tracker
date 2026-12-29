@@ -5,7 +5,7 @@ use topcoat::{Result, context::Cx};
 use super::time_entry::TimeEntry;
 use crate::db::db;
 
-/// A person who records time. There is no sign-in yet, so anyone can record as anyone.
+/// A person who records time, and a user of the application.
 #[derive(Debug, toasty::Model)]
 pub struct Member {
     #[key]
@@ -14,9 +14,17 @@ pub struct Member {
 
     #[unique]
     pub name: String,
+
+    /// Whether the member can record, edit, and delete other members' time.
+    pub can_enter_for_others: bool,
 }
 
 impl Member {
+    /// Whether this member can see and change the time of the member with the given id.
+    pub fn can_enter_for(&self, member_id: u64) -> bool {
+        self.id == member_id || self.can_enter_for_others
+    }
+
     /// Returns every member by name.
     pub async fn list(cx: &Cx) -> Result<Vec<Member>> {
         let members = Member::all()
@@ -26,12 +34,13 @@ impl Member {
         Ok(members)
     }
 
-    /// Adds a member, or renames the one with the given id. The inner error is a message
+    /// Adds a member, or updates the one with the given id. The inner error is a message
     /// for the user.
     pub async fn save(
         cx: &Cx,
         id: Option<u64>,
         name: &str,
+        can_enter_for_others: bool,
     ) -> Result<std::result::Result<(), String>> {
         let name = name.trim();
         if name.is_empty() {
@@ -46,31 +55,65 @@ impl Member {
 
         match id {
             None => {
-                toasty::create!(Member { name }).exec(&mut db).await?;
+                toasty::create!(Member {
+                    name,
+                    can_enter_for_others
+                })
+                .exec(&mut db)
+                .await?;
             }
             Some(id) => {
                 let Some(mut member) = Member::filter_by_id(id).first().exec(&mut db).await? else {
                     return Ok(Err("メンバーが見つかりません。".to_owned()));
                 };
-                member.update().name(name).exec(&mut db).await?;
+                member
+                    .update()
+                    .name(name)
+                    .can_enter_for_others(can_enter_for_others)
+                    .exec(&mut db)
+                    .await?;
             }
         }
         Ok(Ok(()))
     }
 
-    /// Removes a member who has no recorded time. The inner error is a message for the user.
+    /// Removes a member who has no time and has recorded none for others. The inner error is a message for the user.
     pub async fn remove(cx: &Cx, id: u64) -> Result<std::result::Result<(), String>> {
         let mut db = db(cx);
-        let entry = TimeEntry::filter_by_member_id(id)
+        let own = TimeEntry::filter_by_member_id(id)
             .first()
             .exec(&mut db)
             .await?;
-        if entry.is_some() {
+        let entered = TimeEntry::filter_by_entered_by_id(id)
+            .first()
+            .exec(&mut db)
+            .await?;
+        if own.is_some() || entered.is_some() {
             return Ok(Err(
-                "工数が記録されているメンバーは削除できません。".to_owned()
+                "工数の記録か代理入力があるメンバーは削除できません。".to_owned()
             ));
         }
         Member::filter_by_id(id).delete().exec(&mut db).await?;
         Ok(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(id: u64, can_enter_for_others: bool) -> Member {
+        Member {
+            id,
+            name: String::new(),
+            can_enter_for_others,
+        }
+    }
+
+    #[test]
+    fn only_permitted_members_enter_for_others() {
+        assert!(member(1, false).can_enter_for(1));
+        assert!(!member(1, false).can_enter_for(2));
+        assert!(member(1, true).can_enter_for(2));
     }
 }

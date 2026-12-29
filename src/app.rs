@@ -8,6 +8,7 @@ use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
+    cookie::CookieLayer,
     font::{Font, fontsource::fontsource_font},
     router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
     runtime::RuntimeLayer,
@@ -31,6 +32,8 @@ pub fn router() -> RouterBuilder {
         // The runtime's procedures and shards, which have no place in the module tree.
         .discover()
         .assets(AssetBundle::load().unwrap())
+        // Holds the current user.
+        .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
 }

@@ -10,6 +10,9 @@ use crate::db::db;
 /// The longest time one entry can hold: a day.
 const MAX_MINUTES: i64 = 24 * 60;
 
+/// The message for someone who cannot enter time for a member.
+const NOT_PERMITTED: &str = "この人の工数を入力する権限がありません。";
+
 /// How many entries the list shows.
 pub const LIST_LIMIT: usize = 100;
 
@@ -25,6 +28,13 @@ pub struct TimeEntry {
 
     #[belongs_to(key = member_id, references = id)]
     pub member: toasty::Deferred<Member>,
+
+    /// Who last saved the entry: the member, or someone who can enter time for them.
+    #[index]
+    pub entered_by_id: u64,
+
+    #[belongs_to(key = entered_by_id, references = id)]
+    pub entered_by: toasty::Deferred<Member>,
 
     #[index]
     pub project_id: u64,
@@ -44,11 +54,12 @@ pub struct TimeEntry {
 }
 
 impl TimeEntry {
-    /// Returns a member's newest entries by work date, with their projects and products
-    /// loaded.
+    /// Returns a member's newest entries by work date, with their projects, products,
+    /// and who entered them loaded.
     pub async fn recent(cx: &Cx, member_id: u64) -> Result<Vec<TimeEntry>> {
         let entries = TimeEntry::filter_by_member_id(member_id)
             .include(TimeEntry::fields().project().product())
+            .include(TimeEntry::fields().entered_by())
             .order_by((
                 TimeEntry::fields().work_date().desc(),
                 TimeEntry::fields().id().desc(),
@@ -59,11 +70,12 @@ impl TimeEntry {
         Ok(entries)
     }
 
-    /// Adds an entry for a member, or updates the member's entry with the given id. The
-    /// inner error is a message for the user.
+    /// Adds an entry for a member, or updates the member's entry with the given id, if
+    /// `user` can enter time for them. The inner error is a message for the user.
     #[allow(clippy::too_many_arguments)]
     pub async fn save(
         cx: &Cx,
+        user: &Member,
         id: Option<u64>,
         member_id: &str,
         work_date: &str,
@@ -86,8 +98,11 @@ impl TimeEntry {
             Err(_) => None,
         };
         let Some(member) = member else {
-            return Ok(Err("記録する人を選んでください。".to_owned()));
+            return Ok(Err("対象者を選んでください。".to_owned()));
         };
+        if !user.can_enter_for(member.id) {
+            return Ok(Err(NOT_PERMITTED.to_owned()));
+        }
         let project = match project_id.parse::<u64>() {
             Ok(id) => Project::filter_by_id(id).first().exec(&mut db).await?,
             Err(_) => None,
@@ -100,6 +115,7 @@ impl TimeEntry {
             None => {
                 toasty::create!(TimeEntry {
                     member_id: member.id,
+                    entered_by_id: user.id,
                     project_id: project.id,
                     work_date,
                     minutes,
@@ -115,6 +131,7 @@ impl TimeEntry {
                 };
                 entry
                     .update()
+                    .entered_by_id(user.id)
                     .project_id(project.id)
                     .work_date(work_date)
                     .minutes(minutes)
@@ -126,13 +143,24 @@ impl TimeEntry {
         Ok(Ok(()))
     }
 
-    /// Removes an entry.
-    pub async fn remove(cx: &Cx, id: u64) -> Result<()> {
-        TimeEntry::filter_by_id(id)
-            .delete()
-            .exec(&mut db(cx))
-            .await?;
-        Ok(())
+    /// Removes an entry, if `user` can enter time for its member. The inner error is a
+    /// message for the user.
+    pub async fn remove(
+        cx: &Cx,
+        user: &Member,
+        id: u64,
+    ) -> Result<std::result::Result<(), String>> {
+        let mut db = db(cx);
+        let entry = TimeEntry::filter_by_id(id).first().exec(&mut db).await?;
+        // Someone may have removed it already.
+        let Some(entry) = entry else {
+            return Ok(Ok(()));
+        };
+        if !user.can_enter_for(entry.member_id) {
+            return Ok(Err(NOT_PERMITTED.to_owned()));
+        }
+        TimeEntry::filter_by_id(id).delete().exec(&mut db).await?;
+        Ok(Ok(()))
     }
 }
 

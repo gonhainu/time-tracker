@@ -1,10 +1,16 @@
 // The shard macro expands to a function that an `allow` on the item does not reach.
 #![allow(clippy::too_many_arguments)]
 
+use std::collections::HashMap;
+
 use topcoat::{
     Result,
     context::Cx,
-    router::page,
+    router::{
+        content::Form,
+        error::{SeeOther, see_other},
+        href, page, route,
+    },
     runtime::{Event, Signal, procedure, shard, signal},
     view::{View, attributes, view},
 };
@@ -13,18 +19,22 @@ use super::site_nav;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
 use crate::components::input::input;
 use crate::components::select::select;
+use crate::features::current_user::{choose, current_user};
 use crate::features::member::Member;
 use crate::features::project::Project;
 use crate::features::time_entry::{LIST_LIMIT, TimeEntry, format_minutes, today};
 
 #[page]
 pub async fn page(cx: &Cx) -> Result<impl View> {
+    let user = current_user(cx).await?;
+    let user_id = user.as_ref().map(|user| user.id);
+    let can_enter_for_others = user.as_ref().is_some_and(|user| user.can_enter_for_others);
     let members = Member::list(cx).await?;
     let projects = Project::list(cx).await?;
 
     // The entry being edited, or 0 for a new one. Ids start at 1.
     let editing = signal(cx, || 0u64);
-    let member = signal(cx, String::new);
+    let member = signal(cx, || user_id.map(|id| id.to_string()).unwrap_or_default());
     let work_date = signal(cx, || today().to_string());
     let project = signal(cx, String::new);
     let time = signal(cx, String::new);
@@ -37,13 +47,42 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
         <main class="mx-auto max-w-3xl px-4 py-10">
             site_nav()
             <h1 class="text-3xl font-semibold tracking-tight">"工数入力"</h1>
+            // Stands in for sign-in.
+            <form
+                method="post"
+                action=(href!(switch_user))
+                class="mt-4 flex flex-wrap items-end gap-2"
+            >
+                <label class="grid grow gap-1 text-sm">
+                    "操作中のユーザー(ログインの代わり)"
+                    select(
+                        attrs: attributes! { name="user" required="" },
+                        <option value="">"選択してください"</option>
+                        for item in &members {
+                            <option
+                                value=(item.id.to_string())
+                                selected=(Some(item.id) == user_id)
+                            >
+                                (&item.name)
+                            </option>
+                        }
+                    )
+                </label>
+                button(
+                    variant: ButtonVariant::Outline,
+                    attrs: attributes! { type="submit" },
+                    "切り替える"
+                )
+            </form>
             if projects.is_empty() {
                 <p class="mt-4">
                     "先に「プロダクト」と「プロジェクト」を登録してください。"
                 </p>
             }
             <form
+                id="entry-form"
                 class="mt-6 grid gap-4 sm:grid-cols-2"
+                hidden=(user_id.is_none())
                 @submit=$(async |e: Event| {
                     e.prevent_default();
                     let problem = save_entry(
@@ -66,30 +105,31 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     }
                 })
             >
-                <label class="grid gap-1 text-sm sm:col-span-2">
-                    "記録する人"
-                    select(
-                        attrs: attributes! {
-                            name="member"
-                            required=""
-                            :value=$(member.get())
-                            @change=$(|e: Event| {
-                                member.set(e.target.value);
-                                // An entry stays with its member, so stop editing it.
-                                if editing.get() != 0u64 {
-                                    editing.set(0u64);
-                                    time.set("".to_owned());
-                                    note.set("".to_owned());
-                                }
-                                error.set("".to_owned());
-                            })
-                        },
-                        <option value="">"選択してください"</option>
-                        for item in &members {
-                            <option value=(item.id.to_string())>(&item.name)</option>
-                        }
-                    )
-                </label>
+                if can_enter_for_others {
+                    <label class="grid gap-1 text-sm sm:col-span-2">
+                        "対象者"
+                        select(
+                            attrs: attributes! {
+                                name="member"
+                                required=""
+                                :value=$(member.get())
+                                @change=$(|e: Event| {
+                                    member.set(e.target.value);
+                                    // An entry stays with its member, so stop editing it.
+                                    if editing.get() != 0u64 {
+                                        editing.set(0u64);
+                                        time.set("".to_owned());
+                                        note.set("".to_owned());
+                                    }
+                                    error.set("".to_owned());
+                                })
+                            },
+                            for item in &members {
+                                <option value=(item.id.to_string())>(&item.name)</option>
+                            }
+                        )
+                    </label>
+                }
                 <label class="grid gap-1 text-sm">
                     "作業日"
                     input(
@@ -210,6 +250,10 @@ pub async fn entry_list(
     // Reading the revision on the server makes the list depend on it.
     let _ = revision.get();
     let member_id = member.get().parse::<u64>().ok();
+    // The signal comes from the browser, so check it here too.
+    let user = current_user(cx).await?;
+    let member_id =
+        member_id.filter(|id| user.as_ref().is_some_and(|user| user.can_enter_for(*id)));
     let entries = match member_id {
         Some(id) => TimeEntry::recent(cx, id).await?,
         None => Vec::new(),
@@ -219,7 +263,7 @@ pub async fn entry_list(
         <h2 class="mt-10 text-xl font-semibold">"記録した工数"</h2>
         if member_id.is_none() {
             <p class="mt-4">
-                "記録する人を選ぶと、その人の工数を表示します。"
+                "操作中のユーザーを選ぶと、工数を入力できます。"
             </p>
         } else if entries.is_empty() {
             <p class="mt-4">"まだ記録がありません。"</p>
@@ -259,7 +303,15 @@ pub async fn entry_list(
                             <td class="py-2 pr-3 text-right tabular-nums">
                                 (&entry_time)
                             </td>
-                            <td class="py-2 pr-3">(&entry_note)</td>
+                            <td class="py-2 pr-3">
+                                (&entry_note)
+                                if entry.entered_by_id != entry.member_id {
+                                    <span class="block text-xs text-muted-foreground">
+                                        "代理入力: "
+                                        (&entry.entered_by.get().name)
+                                    </span>
+                                }
+                            </td>
                             <td class="py-2 text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
@@ -284,11 +336,16 @@ pub async fn entry_list(
                                     attrs: attributes! {
                                         type="button"
                                         @click=$(async |_e: Event| {
-                                            remove_entry(id).await;
-                                            if editing.get() == id {
-                                                editing.set(0u64);
+                                            let problem = remove_entry(id).await;
+                                            if problem.is_some() {
+                                                error.set(problem.unwrap());
+                                            } else {
+                                                error.set("".to_owned());
+                                                if editing.get() == id {
+                                                    editing.set(0u64);
+                                                }
+                                                revision.increment();
                                             }
-                                            revision.increment();
                                         })
                                     },
                                     "削除"
@@ -302,6 +359,18 @@ pub async fn entry_list(
     })
 }
 
+/// Makes the chosen member the current user.
+#[route(POST)]
+pub async fn switch_user(cx: &Cx, Form(form): Form<HashMap<String, String>>) -> Result<SeeOther> {
+    if let Some(id) = form.get("user").and_then(|id| id.parse::<u64>().ok()) {
+        choose(cx, id);
+    }
+    Ok(see_other(href!(page).resolve(cx)))
+}
+
+/// The message when no current user is picked.
+const NO_USER: &str = "操作中のユーザーを選んでください。";
+
 /// Adds an entry for a member, or updates the one with the given id if it is not 0.
 /// Returns a message for the user if the input cannot be saved.
 #[procedure]
@@ -314,16 +383,22 @@ pub async fn save_entry(
     time: String,
     note: String,
 ) -> Result<Option<String>> {
+    let Some(user) = current_user(cx).await? else {
+        return Ok(Some(NO_USER.to_owned()));
+    };
     let id = (id != 0).then_some(id);
     Ok(
-        TimeEntry::save(cx, id, &member, &work_date, &project, &time, &note)
+        TimeEntry::save(cx, &user, id, &member, &work_date, &project, &time, &note)
             .await?
             .err(),
     )
 }
 
-/// Removes an entry.
+/// Removes an entry. Returns a message for the user if it cannot be removed.
 #[procedure]
-pub async fn remove_entry(cx: &Cx, id: u64) -> Result<()> {
-    TimeEntry::remove(cx, id).await
+pub async fn remove_entry(cx: &Cx, id: u64) -> Result<Option<String>> {
+    let Some(user) = current_user(cx).await? else {
+        return Ok(Some(NO_USER.to_owned()));
+    };
+    Ok(TimeEntry::remove(cx, &user, id).await?.err())
 }
