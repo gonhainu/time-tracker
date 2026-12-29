@@ -111,7 +111,7 @@ jobs:
 
       - name: Run the E2E tests
         working-directory: e2e
-        run: pnpm test:e2e
+        run: pnpm test:e2e --reporter list,markdown
 
       - name: Upload the report
         if: ${{ !cancelled() }}
@@ -120,6 +120,8 @@ jobs:
           name: e2e-report
           path: |
             e2e/.e2e/report.json
+            e2e/.e2e/report.html
+            e2e/.e2e/summary.md
             e2e/.e2e/results
             e2e/.e2e/logs
           include-hidden-files: true
@@ -136,11 +138,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Publishes the screenshots to the pull request's Artifacts tab. This is a job of its own
-  # because it needs write access, which the job that runs the pull request's code must not have.
-  screens:
+  # Publishes the results and the screenshots to the pull request's Artifacts tab, also when
+  # the tests fail. This is a job of its own because it needs write access, which the job that
+  # runs the pull request's code must not have. The tokens of forks and Dependabot cannot write.
+  publish:
     needs: e2e
-    if: needs.e2e.outputs.screens == 'true'
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -150,20 +157,64 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
     steps:
-      - name: Download the screenshots
-        run: gh run download "$GITHUB_RUN_ID" --name screens --dir screens
-
       - name: Install the publisher
         run: gh extension install github/gh-pr-artifact --pin v0.5.1
 
       # Publishing the same name again adds a version to the artifact.
-      - name: Publish the screenshots
+      - name: Publish the results
         env:
-          PULL_REQUEST: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          mkdir report
+          # There is no report when the job failed before the tests ran.
+          gh run download "$GITHUB_RUN_ID" --name e2e-report --dir report || [ "$E2E_RESULT" != success ]
+          cd report
+          if [ -f summary.md ]; then
+            cp summary.md body.md
+          else
+            echo "### 🔴 E2Eテストは、結果を出す前に失敗した" > body.md
+          fi
+          printf '\n[実行ログと全ファイル](%s)\n' "$RUN_URL" >> body.md
+
+          # Each failed test has a page with its steps and the screen at the failure. Ten keep
+          # the document readable. The last section only links to files that are not attached.
+          find results -name trace.md 2>/dev/null | sort | head -n 10 | while read -r trace; do
+            printf '\n---\n\n' >> body.md
+            sed -e '/^## Evidence$/,$d' -e "s#](attempt-#]($(dirname "$trace")/attempt-#g" "$trace" >> body.md
+          done
+
+          attachments=()
+          # Files from the report only, since the pull request's code wrote the paths in the body.
+          while read -r image; do
+            if grep -qF "]($image)" body.md; then
+              attachments+=(--attach "$image")
+            fi
+          done < <(find results -type f -name '*.png' 2>/dev/null)
+          gh pr-artifact publish "$PULL_REQUEST" --name E2Eテスト --body-file body.md \
+            --commit "$HEAD_SHA" "${attachments[@]}"
+
+      # GitHub does not document a size limit, but uploads above about 4 MB are reported to fail
+      # and to break the Artifacts tab. The Markdown results are there either way.
+      - name: Publish the HTML report
+        run: |
+          report=report/report.html
+          if [ ! -f "$report" ]; then
+            echo "The run wrote no HTML report."
+          elif [ "$(stat -c %s "$report")" -gt 3000000 ]; then
+            echo "::notice::The HTML report is too large to attach. Download it from the e2e-report artifact of this run."
+          else
+            gh pr-artifact publish "$PULL_REQUEST" "$report#E2Eレポート" --commit "$HEAD_SHA"
+          fi
+
+      - name: Publish the screenshots
+        if: needs.e2e.result == 'success' && needs.e2e.outputs.screens == 'true'
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name screens --dir screens
           attachments=()
           for image in screens/*.png; do
             attachments+=(--attach "$image")

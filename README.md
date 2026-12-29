@@ -122,15 +122,21 @@ mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 
 [`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact. It caches the Topcoat CLI by version, so only a new `topcoat` version in `Cargo.lock` compiles the CLI again.
 
-### Screenshots on pull requests
+### Results on pull requests
 
-When a pull request changes the screens (`src/app`, `src/components`, `styles.css`, or the root `package.json`), [`e2e.yml`](.github/workflows/e2e.yml) attaches a screenshot of every screen to it as a [pull request artifact](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Open the pull request's **Artifacts** tab to see them. Later pushes add a version to the same artifact. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks are skipped.
+[`e2e.yml`](.github/workflows/e2e.yml) attaches these to every pull request as [pull request artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Later pushes add a version to the same artifact.
+
+- `E2Eテスト`: the result of every test, also when the run fails. Each failed test shows its steps, and the screen when it failed.
+- `E2Eレポート`: the same run as an interactive HTML page. It is left out when it is over 3 MB, which can happen when many tests fail; the run's `e2e-report` artifact still has it.
+- `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, the root `package.json`, or `screens.e2e.ts`) and the tests pass.
+
+Open the pull request's **Artifacts** tab to see them. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks and Dependabot are skipped, because their token cannot publish.
 
 [`screens.e2e.ts`](e2e/tests/screens.e2e.ts) lists the screens and the data they show. Running the tests locally writes the same images to `e2e/.e2e/screens`.
 
 ### Failures
 
-When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
+When a test fails, start with `e2e/.e2e/results/<test>/trace.md`, or open `e2e/.e2e/report.html` in a browser.
 
 ## Learn more
 
