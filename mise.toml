@@ -6,15 +6,19 @@ rust = "stable"
 
 [env]
 _.file = ".env"
+# mise also loads the .env of the main checkout in a worktree below it. Until `db:up` writes
+# the worktree's own .env, this hides that URL, so nothing touches the main database.
+DATABASE_URL = "{% if (config_root ~ '/.env') is exists or (config_root ~ '/.git') is dir %}{{ env.DATABASE_URL | default(value='') }}{% endif %}"
 E2E_TELEMETRY_DISABLED = "1"
 
 [tasks."db:up"]
 description = "Start PostgreSQL"
-run = "docker compose up -d --wait postgres"
+# The second command goes through mise to load the .env that the first may have written.
+run = ["scripts/worktree-db.sh setup", "mise exec -- docker compose up -d --wait postgres"]
 
 [tasks."db:benchmark:up"]
 description = "Start PostgreSQL with benchmark configuration"
-run = "docker compose -f compose.yaml -f compose.benchmark.yaml up -d --wait postgres"
+run = ["scripts/worktree-db.sh setup", "mise exec -- docker compose -f compose.yaml -f compose.benchmark.yaml up -d --wait postgres"]
 
 [tasks."db:down"]
 description = "Stop PostgreSQL"
@@ -27,6 +31,14 @@ run = "docker compose logs -f postgres"
 [tasks."db:shell"]
 description = "Open a shell in the PostgreSQL container"
 run = "docker compose exec postgres psql -U time_tracker -d time_tracker"
+
+[tasks."db:destroy"]
+description = "Delete this worktree's PostgreSQL container and data"
+run = "scripts/worktree-db.sh destroy"
+
+[tasks."db:prune"]
+description = "List what removed worktrees left in Docker, or delete it with --force"
+run = "scripts/worktree-db.sh prune"
 
 [tasks.e2e]
 description = "Build the application and run the E2E tests"

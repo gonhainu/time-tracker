@@ -53,6 +53,34 @@ mise exec -- topcoat dev
 
 Then open <http://127.0.0.1:3000>.
 
+### Several worktrees at once
+
+Each linked [git worktree](https://git-scm.com/docs/git-worktree) gets a PostgreSQL container, data, and ports of its own, so several can run side by side. In a new worktree, skip `cp .env.example .env` and start with:
+
+```sh
+mise run db:up
+```
+
+The first run writes the worktree's `.env` with a Compose project name and free ports for PostgreSQL and the application. Then continue with `pnpm install` and the migrations as above. `topcoat dev` prints the address to open. If something else later takes one of the ports, delete `.env` and run `db:up` again; the data stays.
+
+- A worktree that already has a `.env`, such as a copy of the main checkout's, is moved to its own empty database on the next `db:up`.
+- Until `db:up` has run, `DATABASE_URL` is empty in a worktree, so commands fail instead of using the main checkout's database.
+- Browsers share cookies between ports. Open one worktree at `127.0.0.1` and another at `localhost` to pick a different current user in each.
+
+Git does not remove containers with a worktree. Delete them, with the data, before removing it:
+
+```sh
+mise run db:destroy
+```
+
+For worktrees that are already gone, list what they left behind, and add `--force` to delete it:
+
+```sh
+mise run db:prune
+```
+
+Neither command touches the main checkout's database.
+
 ## Design
 
 The screens borrow from the [Digital Agency Design System](https://design.digital.go.jp/dads/) (DADS) of Japan: its colors, focus indicator, control sizes, and form and table conventions. They do not follow all of it, and leave out the agency's logo and illustrations. This application is not made or endorsed by the Digital Agency.
@@ -97,6 +125,7 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
+| `scripts/worktree-db.sh` | Gives each git worktree its own PostgreSQL. The `db:*` mise tasks call it. |
 | `toasty/` | The database migrations. Commit them with your code. |
 | `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. A package of the pnpm workspace. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The root of the pnpm workspace, with the packages the build needs. |
