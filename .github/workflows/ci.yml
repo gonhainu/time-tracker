@@ -18,7 +18,7 @@ env:
 jobs:
   # The runner uses the commits in actions.lock. Check them against upstream too.
   lockfile:
-    runs-on: ubuntu-26.04-arm
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
@@ -27,12 +27,14 @@ jobs:
 
       - uses: github/gh-actions-lock@verify/v0.5.1
 
-  check:
+  # One job, so the E2E tests reuse the build and the cache of the checks before them.
+  test:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
 
     env:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
+      E2E_TELEMETRY_DISABLED: "1"
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -50,6 +52,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
+      # Also keeps the installed Topcoat CLI.
       - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Lint
@@ -75,3 +78,54 @@ jobs:
             git status --short -- toasty
             exit 1
           fi
+
+      # Installs the version in e2e/package.json.
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: e2e/package.json
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+
+      # The same version as the topcoat crate in Cargo.lock. An unoptimized build is much
+      # faster to compile, and the CLI does little work here.
+      - name: Install the Topcoat CLI
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "false"
+        run: |
+          id=$(cargo pkgid --locked topcoat)
+          cargo install topcoat-cli --version "${id##*[#@]}" --locked --debug
+
+      - name: Build the application and its assets
+        run: topcoat asset bundle
+
+      - name: Install the test runner
+        working-directory: e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec e2e-web install chromium --with-deps
+
+      - name: Check types
+        working-directory: e2e
+        run: pnpm typecheck
+
+      - name: Run the E2E tests
+        id: e2e
+        working-directory: e2e
+        run: pnpm test:e2e
+
+      - name: Upload the report
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            e2e/.e2e/report.json
+            e2e/.e2e/results
+            e2e/.e2e/logs
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
