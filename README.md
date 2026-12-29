@@ -57,7 +57,7 @@ gh actions-lock
 
 ## Code review
 
-[`claude-review.yml`](.github/workflows/claude-review.yml) asks Claude to review a pull request when it is opened, reopened, or marked ready for review. Later pushes are not reviewed. To request another review, add the `claude-review` label, removing it first if it is already there. Drafts and pull requests from forks and Dependabot are skipped.
+[`claude-review.yml`](.github/workflows/claude-review.yml) asks Claude to review a pull request when it is opened, reopened, or marked ready for review. Findings appear as inline comments. If there are none, the review's output is posted as one comment, and the run fails if it has no output. Later pushes are not reviewed. To request another review, add the `claude-review` label, removing it first if it is already there. Drafts and pull requests from forks and Dependabot are skipped.
 
 The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claude setup-token` generates. Reviews count toward that Claude subscription's usage. [`REVIEW.md`](REVIEW.md) sets what the review looks for, and changes to it apply once they are on `main`.
 
