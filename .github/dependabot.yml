@@ -25,9 +25,9 @@ updates:
       toasty:
         patterns: ["toasty*"]
 
-  # Covers pnpm.
+  # Covers pnpm. The root directory includes the whole workspace.
   - package-ecosystem: npm
-    directory: /e2e
+    directory: /
     schedule:
       interval: weekly
       day: monday

@@ -1,8 +1,9 @@
 /* The theme, based on the Digital Agency Design System (DADS) of Japan.
 
-   It builds on the official Tailwind CSS v4 theme in `styles/dads.css`. The sizes and
-   states of the components follow https://design.digital.go.jp/dads/. This application is
-   not made or endorsed by the Digital Agency.
+   It builds on the official Tailwind CSS v4 theme, which `pnpm install` puts in
+   `node_modules`. The sizes and states of the components follow
+   https://design.digital.go.jp/dads/. This application is not made or endorsed by the
+   Digital Agency.
 
    For type, corners, and shadows, use the utilities of the official theme directly, such
    as `text-std-16N-170`, `rounded-8`, and `shadow-1`. For colors, components refer to the
@@ -40,7 +41,7 @@
    Fontsource, in the weights 400 and 700 only. */
 
 @import "tailwindcss";
-@import "./styles/dads.css";
+@import "@digital-go-jp/tailwind-theme-plugin/v4";
 
 /* Scan the project's Rust sources for the Tailwind classes they use. This
    file is installed at the project root, so `./src` is the crate's source. */
