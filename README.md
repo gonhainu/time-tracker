@@ -48,6 +48,8 @@ mise exec -- cargo clippy --locked --all-targets -- -D warnings
 mise exec -- cargo test --locked
 ```
 
+The jobs that build the application run on Arm runners (`ubuntu-26.04-arm`) and use the stable Rust that ships with the runner image. It can be a few weeks older than the one mise installs, so the newest Clippy lints may show up locally first.
+
 `actions.lock` pins every action the workflows use to a commit. Do not edit it by hand. After adding a workflow or changing a `uses:`, regenerate it with [gh-actions-lock](https://github.com/github/gh-actions-lock) and commit the result:
 
 ```sh
@@ -91,7 +93,7 @@ cd e2e
 mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 ```
 
-[`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact.
+[`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact. It caches the Topcoat CLI by version, so only a new `topcoat` version in `Cargo.lock` compiles the CLI again.
 
 When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
 

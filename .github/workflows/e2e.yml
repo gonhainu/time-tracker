@@ -17,24 +17,8 @@ env:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
-
-    # Same image as compose.yaml.
-    services:
-      postgres:
-        image: postgres:18-bookworm
-        env:
-          POSTGRES_DB: time_tracker
-          POSTGRES_USER: time_tracker
-          POSTGRES_PASSWORD: local_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U time_tracker -d time_tracker"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
 
     env:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
@@ -45,11 +29,20 @@ jobs:
         with:
           persist-credentials: false
 
-      # mise.toml asks for the latest stable Rust and Node.js 26.
-      - name: Install Rust
+      # Pulls the image while the next steps run.
+      - name: Start PostgreSQL in the background
+        run: nohup docker compose up -d postgres > "$RUNNER_TEMP/postgres.log" 2>&1 &
+
+      # The runner image has a recent stable Rust. Downloading the newest one takes 10 seconds.
+      - name: Show the Rust version
+        run: rustc --version
+
+      # Rust links with LLD by default on x86-64 but not on Arm, where the default is slower.
+      - name: Link with the LLD that ships with Rust
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          lld="$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)/bin/gcc-ld"
+          test -x "$lld/ld.lld"
+          echo "RUSTFLAGS=-Clink-arg=-B$lld -Clink-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
 
       # Installs the version in e2e/package.json.
       - uses: pnpm/action-setup@v6.1.1
@@ -62,17 +55,32 @@ jobs:
           cache: pnpm
           cache-dependency-path: e2e/pnpm-lock.yaml
 
-      # Also keeps the installed Topcoat CLI.
       - uses: Swatinem/rust-cache@v2.9.3
 
       # The same version as the topcoat crate in Cargo.lock.
-      - name: Install the Topcoat CLI
+      - name: Find the Topcoat CLI version
+        id: topcoat
         run: |
           id=$(cargo pkgid --locked topcoat)
-          cargo install topcoat-cli --version "${id##*[#@]}" --locked
+          echo "version=${id##*[#@]}" >> "$GITHUB_OUTPUT"
+
+      # A cache of its own, so a new Rust version does not rebuild the CLI.
+      - uses: actions/cache@v6.1.0
+        id: topcoat-cli
+        with:
+          path: ~/topcoat-cli
+          key: topcoat-cli-ubuntu-26.04-${{ runner.arch }}-${{ steps.topcoat.outputs.version }}
+
+      # An unoptimized build is much faster to compile, and the CLI does little work here.
+      - name: Install the Topcoat CLI
+        if: steps.topcoat-cli.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "false"
+          CARGO_PROFILE_DEV_STRIP: "true"
+        run: cargo install topcoat-cli --version "${{ steps.topcoat.outputs.version }}" --locked --debug --bin topcoat --root ~/topcoat-cli
 
       - name: Build the application and its assets
-        run: topcoat asset bundle
+        run: ~/topcoat-cli/bin/topcoat asset bundle
 
       - name: Install the test runner
         working-directory: e2e
@@ -83,6 +91,11 @@ jobs:
       - name: Check types
         working-directory: e2e
         run: pnpm typecheck
+
+      - name: Wait for PostgreSQL
+        run: |
+          timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
+            { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
 
       - name: Run the E2E tests
         working-directory: e2e
