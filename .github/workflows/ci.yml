@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The runner uses the commits in actions.lock. Check them against upstream too.
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Same image as compose.yaml.
+    services:
+      postgres:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_DB: time_tracker
+          POSTGRES_USER: time_tracker
+          POSTGRES_PASSWORD: local_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U time_tracker -d time_tracker"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # mise.toml asks for the latest stable Rust.
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Apply migrations to an empty database
+        run: cargo run --locked -- toasty migration apply
+
+      # `generate` writes files only when the models differ from the last snapshot.
+      - name: Check that migrations match the models
+        run: |
+          cargo run --locked -- toasty migration generate
+          if [ -n "$(git status --porcelain -- toasty)" ]; then
+            echo "::error::The models changed without a migration. Run 'cargo run -- toasty migration generate' and commit the result."
+            git status --short -- toasty
+            exit 1
+          fi
