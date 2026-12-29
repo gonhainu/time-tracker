@@ -8,11 +8,13 @@ saveExact: true
 # peer dependency would install a second one, with a version of its own to maintain.
 autoInstallPeers: false
 
-# Link the e2e skill from the installed package, so it always matches that version. The list
-# keeps out skills that a later version adds until someone has read them.
+# Link these skills from the installed packages, so they always match those versions. The lists
+# keep out other skills, and those that a later version adds until someone has read them.
 permissions:
   e2e:
     skills: [e2e]
+  modern-web-guidance:
+    skills: [modern-web-guidance]
 skills:
   dirs:
     - .claude/skills

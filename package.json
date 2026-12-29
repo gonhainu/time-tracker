@@ -6,6 +6,7 @@
     "node": "^22.22.3 || >=24.8.0"
   },
   "devDependencies": {
-    "@digital-go-jp/tailwind-theme-plugin": "2.0.0"
+    "@digital-go-jp/tailwind-theme-plugin": "2.0.0",
+    "modern-web-guidance": "1.0.5"
   }
 }

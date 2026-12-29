@@ -137,16 +137,24 @@ Pages in `app` use features and components. A feature can use shared components 
 
 ## Agent skills
 
-Two of the skills in `.claude/skills/` are published by the makers of the tools:
+Three of the skills in `.claude/skills/` are published by the makers of the tools or, for the web platform, by the Google Chrome team:
 
 - `e2e`, for writing, running, and debugging the end-to-end tests, ships in the `e2e` package. `pnpm install` links it, as `permissions` in [`pnpm-workspace.yaml`](pnpm-workspace.yaml) allows, so it always matches the installed version. The link is not committed, and pnpm maintains the `.gitignore` next to it.
+- `modern-web-guidance`, for looking up current HTML, CSS, and browser API practices, ships in the [`modern-web-guidance`](https://github.com/GoogleChrome/modern-web-guidance) package and is linked the same way. Its command searches the guides inside the package, so it works offline:
+
+  ```sh
+  mise exec -- pnpm exec modern-web-guidance search "responsive data table"
+  mise exec -- pnpm exec modern-web-guidance retrieve responsive-table
+  ```
+
+  By default, the command sends Google the search query, the guide IDs, the OS, and the name of the coding agent. [`.mwgrc`](.mwgrc) turns that off for everyone who runs it inside this repository.
 - `gh-actions-lock`, for updating `actions.lock` and reading its findings, is a copy pinned to a release. To move it to another release, run this and commit the result:
 
   ```sh
   gh skill install github/gh-actions-lock gh-actions-lock --agent claude-code --pin v0.5.1 --force
   ```
 
-Claude follows these files as instructions, so read what changed before merging an update to either, including a Dependabot update of `e2e`.
+Claude follows these files as instructions, so read what changed before merging an update to any of them, including a Dependabot update of `e2e` or `modern-web-guidance`.
 
 ## End-to-end tests
 
