@@ -85,6 +85,8 @@ cd e2e
 mise exec -- npx e2e run tests/todos.e2e.ts:62
 ```
 
+[`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact.
+
 When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
 
 ## Learn more
