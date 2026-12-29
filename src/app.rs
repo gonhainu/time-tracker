@@ -9,7 +9,6 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     cookie::CookieLayer,
-    font::{Font, fontsource::fontsource_font},
     router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
     runtime::RuntimeLayer,
     tailwind,
@@ -21,8 +20,15 @@ use crate::components::{
     card::{card, card_content, card_description, card_header, card_title},
 };
 
-/// The Geist font family, loaded from Fontsource.
-const GEIST: Font = fontsource_font!(GEIST, weight: [400, 700], style: Normal);
+/// Stylesheets for the weights of Noto Sans JP, from Fontsource.
+///
+/// They split the font by character, so a page downloads only the parts it uses. Topcoat's
+/// `fontsource_font!` would load all Japanese characters as one file of about 1 MB per
+/// weight, which also lacks variants common in names, such as 髙 and 﨑.
+const FONT_STYLESHEETS: [&str; 2] = [
+    "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-jp@6.0.0/400.css",
+    "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-jp@6.0.0/700.css",
+];
 
 /// Builds the application's router.
 pub fn router() -> RouterBuilder {
@@ -48,7 +54,9 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>"time-tracker"</title>
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
-                topcoat::font::link(font: GEIST)
+                for href in FONT_STYLESHEETS {
+                    <link rel="stylesheet" href=(href)>
+                }
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
