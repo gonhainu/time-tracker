@@ -34,3 +34,8 @@ CREATE TABLE "time_entries" (
 CREATE INDEX "index_time_entries_by_member_id" ON "time_entries" ("member_id");
 CREATE INDEX "index_time_entries_by_entered_by_id" ON "time_entries" ("entered_by_id");
 CREATE INDEX "index_time_entries_by_project_id" ON "time_entries" ("project_id");
+-- Written by hand: Toasty does not generate foreign keys.
+ALTER TABLE "projects" ADD FOREIGN KEY ("product_id") REFERENCES "products" ("id");
+ALTER TABLE "time_entries" ADD FOREIGN KEY ("member_id") REFERENCES "members" ("id");
+ALTER TABLE "time_entries" ADD FOREIGN KEY ("entered_by_id") REFERENCES "members" ("id");
+ALTER TABLE "time_entries" ADD FOREIGN KEY ("project_id") REFERENCES "projects" ("id");

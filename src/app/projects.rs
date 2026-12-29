@@ -24,6 +24,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let editing = signal(cx, || 0u64);
     let name = signal(cx, String::new);
     let product = signal(cx, String::new);
+    // The form returns to this choice after saving.
+    let undecided = capitalized_value(None).to_owned();
     let capitalized = signal(cx, || capitalized_value(None).to_owned());
     let error = signal(cx, String::new);
     // Increased after every change, so the table renders again.
@@ -49,7 +51,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                         error.set("".to_owned());
                         editing.set(0u64);
                         name.set("".to_owned());
-                        capitalized.set("undecided".to_owned());
+                        capitalized.set(undecided.clone());
                         revision.increment();
                     }
                 })
@@ -118,7 +120,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @click=$(|_e: Event| {
                                 editing.set(0u64);
                                 name.set("".to_owned());
-                                capitalized.set("undecided".to_owned());
+                                capitalized.set(undecided.clone());
                                 error.set("".to_owned());
                             })
                         },

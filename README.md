@@ -37,6 +37,8 @@ mise exec -- cargo run -- toasty migration generate
 mise exec -- cargo run -- toasty migration apply
 ```
 
+Toasty does not generate foreign keys. Before applying a migration that adds a relation, add its foreign key to the SQL by hand.
+
 Start the development server, which rebuilds the application when you edit its source:
 
 ```sh

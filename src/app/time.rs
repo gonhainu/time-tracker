@@ -272,7 +272,7 @@ pub async fn entry_list(
                 <p class="mt-2 text-sm text-muted-foreground">
                     "新しい順に"
                     (LIST_LIMIT)
-                    "件だけを表示しています。"
+                    "件まで表示します。"
                 </p>
             }
             <table class="mt-4 w-full text-left text-sm">

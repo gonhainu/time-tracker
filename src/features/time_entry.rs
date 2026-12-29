@@ -179,7 +179,7 @@ pub fn format_minutes(minutes: i64) -> String {
 /// Parses a time as hours and minutes (`1:30`) or as decimal hours (`1.5`), rounded to
 /// the nearest minute.
 fn parse_minutes(input: &str) -> std::result::Result<i64, String> {
-    let input = super::normalize_number(input);
+    let input = normalize_number(input);
     let minutes = if let Some((hours, minutes)) = input.split_once(':') {
         match (digits(hours), digits(minutes)) {
             (Some(hours), Some(minutes)) if minutes < 60 => Some(hours * 60 + minutes),
@@ -202,6 +202,20 @@ fn parse_minutes(input: &str) -> std::result::Result<i64, String> {
         .ok_or_else(|| {
             "時間は「1:30」または「1.5」の形で、24時間以内で入力してください。".to_owned()
         })
+}
+
+/// Trims a typed number and turns the full-width characters of Japanese input into ASCII.
+fn normalize_number(input: &str) -> String {
+    input
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '０'..='９' | '：' | '．' | '－' => {
+                char::from_u32(u32::from(c) - 0xFEE0).unwrap_or(c)
+            }
+            _ => c,
+        })
+        .collect()
 }
 
 /// Parses up to four ASCII digits, enough for any valid part of a time.
@@ -229,7 +243,19 @@ mod tests {
     #[test]
     fn unusable_times_are_rejected() {
         for input in [
-            "", "0", "0:00", "-1", "+1", "1:60", "24:01", "abc", "1:", "1.", "99999",
+            "",
+            "0",
+            "0:00",
+            "-1",
+            "+1",
+            "1:60",
+            "24:01",
+            "abc",
+            "1:",
+            "1.",
+            "1,5",
+            "１，５",
+            "99999",
         ] {
             assert!(
                 parse_minutes(input).is_err(),
