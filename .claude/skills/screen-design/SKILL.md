@@ -16,4 +16,5 @@ git clone --depth 1 https://github.com/digital-go-jp/design-system-example-compo
 - スタイルは、公式のTailwind CSS v4テーマ `@digital-go-jp/tailwind-theme-plugin` を土台にする。pnpmで入れ、リポジトリに複製しない。文字、角丸、影はテーマのクラス(`text-std-16N-170`、`rounded-8`、`shadow-1`)を直接使い、色は `styles.css` で決めた役割(`primary`、`border` など)で指定する。
 - 参考にするのであって、全面準拠はしない。従わない点は、理由をPRの本文に書く。
 - デジタル庁のロゴとイラストは使わず、行政のサイトと誤認される見せ方をしない。
+- HTMLの要素、ブラウザーのAPI、アクセシビリティの実装は、`modern-web-guidance` スキルの指針でも確かめる。大きさ、色、余白、状態の見た目が指針とDADSで食い違うときは、DADSに従う。
 - 読めなかったときは、推測で進めず、そのことをPRの本文に書く。

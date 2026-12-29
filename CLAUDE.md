@@ -69,8 +69,11 @@ git worktreeでは、最初に `mise run db:up` を実行する。専用のデ�
 ## 外部のスキル
 
 - 使っているツールの提供元が公式に配布するスキルだけを入れる。スキルはClaudeへの指示になるので、入れるときと版を上げるときは、全文(更新では差分)を読む。
-- `e2e` は、`pnpm install` がインストール済みのパッケージからリンクする。`gh-actions-lock` は版を固定した複製で、手で編集しない。入れ方と更新の方法は [README.md](README.md#agent-skills) にある。
+- `e2e` と `modern-web-guidance` は、`pnpm install` がインストール済みのパッケージからリンクする。`gh-actions-lock` は版を固定した複製で、手で編集しない。入れ方と更新の方法は [README.md](README.md#agent-skills) にある。
 - スキルの手順がこのファイルと食い違うときは、このファイルに従う。`e2e` スキルの `npx e2e` は、`e2e/` で `mise exec -- pnpm exec e2e` と読み替える。モデルを設定していないので、`agent.*` は使わない。
+- `modern-web-guidance` スキルの `npx -y modern-web-guidance@latest` は、リポジトリの中で `mise exec -- pnpm exec modern-web-guidance` と読み替える。使うのは `search`、`list`、`retrieve` だけにする。`install` と `update` は版を固定せずに取得し、`legacy-scan` はRustで書いた画面を読めない。
+- `modern-web-guidance` の指針は参考情報として扱う。見た目は `screen-design` スキルとDADSを優先し、指針はHTMLの要素、ブラウザーのAPI、アクセシビリティの実装に使う。例にあるCDNのスクリプトやpolyfillは、そのまま入れない。
+- `modern-web-guidance` の版を上げるときは、`SKILL.md` とCLIの差分を読む。指針は量が多いので、差分に外部のURL、コマンド、Claudeへの指示が増えていないかを検索で確かめる。
 
 ## レビュー
 
