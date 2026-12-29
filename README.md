@@ -94,7 +94,7 @@ The screens borrow from the [Digital Agency Design System](https://design.digita
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. It also checks [`actions.lock`](.github/workflows/actions.lock), described below. Run the first three locally before pushing:
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. It also checks the TypeScript in `e2e/`, and [`actions.lock`](.github/workflows/actions.lock), both described below. Run the first three locally before pushing:
 
 ```sh
 mise exec -- cargo fmt --check
@@ -152,6 +152,19 @@ mise exec -- pnpm exec e2e run tests/time.e2e.ts:124
 ```
 
 [`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact. It caches the Topcoat CLI by version, so only a new `topcoat` version in `Cargo.lock` compiles the CLI again.
+
+### Static checks
+
+Three tools check the TypeScript in `e2e/`. They need neither the application nor a database, and [`ci.yml`](.github/workflows/ci.yml) runs them in a job of their own. Run them all, or fix the formatting:
+
+```sh
+mise exec -- pnpm --dir e2e run check
+mise exec -- pnpm --dir e2e run format
+```
+
+- [Oxfmt](https://oxc.rs/docs/guide/usage/formatter) formats the files, configured in [`.oxfmtrc.json`](e2e/.oxfmtrc.json).
+- [Oxlint](https://oxc.rs/docs/guide/usage/linter) lints them, configured in [`.oxlintrc.json`](e2e/.oxlintrc.json). Its type-aware rules, such as the one that finds a missing `await`, run on tsrs.
+- [tsrs](https://github.com/oxc-project/tsrs), a Rust port of the TypeScript 7 compiler, checks the types with [`tsconfig.json`](e2e/tsconfig.json). It takes the place of `tsc`.
 
 ### Results on pull requests
 

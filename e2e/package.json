@@ -2,12 +2,13 @@
   "name": "time-tracker-e2e",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": "^22.22.3 || >=24.8.0"
-  },
   "scripts": {
     "test:e2e": "e2e run",
-    "typecheck": "tsc --noEmit"
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
+    "typecheck": "tsrs --noEmit"
   },
   "devDependencies": {
     "@e2e-dev/html-reporter": "0.0.4",
@@ -15,7 +16,12 @@
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "e2e": "0.26.1",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "pg": "8.23.1",
-    "typescript": "7.1.2"
+    "tsrs": "7.1.0"
+  },
+  "engines": {
+    "node": "^22.22.3 || >=24.8.0"
   }
 }

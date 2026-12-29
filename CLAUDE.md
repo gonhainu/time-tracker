@@ -30,9 +30,11 @@ mise exec -- cargo nextest run --locked times_parse       # 名前で絞って�
 mise exec -- cargo run -- toasty migration generate       # モデルの変更から移行を作る
 mise exec -- cargo run -- toasty migration apply
 mise run e2e                                              # ビルドしてE2Eテストを実行する
+mise exec -- pnpm --dir e2e run check                     # e2e/のTypeScriptの整形、lint、型を検査する
+mise exec -- pnpm --dir e2e run format                    # e2e/を整形する
 ```
 
-プッシュの前に、fmt、clippy、testを通す。
+プッシュの前に、fmt、clippy、testを通す。`e2e/` を変えたときは、`e2e/` の `check` も通す。
 
 git worktreeでは、最初に `mise run db:up` を実行する。専用のデータベースとポートを書いた `.env` が作られるので、元のフォルダの `.env` はコピーしない。worktreeを消す前に `mise run db:destroy` を実行する。Composeを直接呼ばず、`db:*` のタスクを使う。
 
@@ -70,6 +72,7 @@ git clone --depth 1 https://github.com/digital-go-jp/design-system-example-compo
 
 - Nodeのパッケージ管理はpnpmを使い、npmは使わない。リポジトリ全体が1つのpnpm workspaceで、画面のビルドに要るものはルートの、テストに要るものは `e2e/` の `package.json` に書く。`pnpm-lock.yaml` はルートだけに置く。
 - `package.json` の依存は、`^7.1.2` ではなく `7.1.2` のように完全なバージョンで書く。
+- `e2e/` のTypeScriptは、oxfmtで整形し、oxlintでlintし、tsrsで型を検査する。`tsc`(`typescript` パッケージ)は使わない。oxlintの型を使う規則もtsrsで動く。
 - Rustのテストは `cargo test` ではなくcargo-nextestで実行する。`mise.toml` の版を変えたときは、`ci.yml` のチェックサムも変える。
 - `toasty` と `toasty-cli` は同じバージョンにそろえる。
 - ワークフローの `uses:` は完全なタグで書く。変えたときは `gh actions-lock` で `.github/workflows/actions.lock` を作り直す。手では編集しない。

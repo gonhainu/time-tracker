@@ -23,7 +23,7 @@
 
 ## 指摘しないこと
 
-- CIが検査するもの: 書式、Clippyの警告、コンパイルエラー、モデルとマイグレーションの不一致
+- CIが検査するもの: 書式、Clippyとoxlintの警告、コンパイルエラー、TypeScriptの型エラー、モデルとマイグレーションの不一致
 - 生成されるファイル: `Cargo.lock`、`pnpm-lock.yaml`、`actions.lock`、`toasty/snapshots/`
 - PRの説明に既知の制約として書かれている未実装の機能
 - 好みの問題である命名や構成

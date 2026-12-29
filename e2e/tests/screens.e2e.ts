@@ -86,7 +86,14 @@ test('captures every screen', async ({ app, browser, screen, seed }) => {
       { product: '給与システム', name: '移行' },
     ],
     entries: [
-      { member: '佐藤', product, project: '月次締め', date: '2026-12-01', minutes: 90, note: '照合' },
+      {
+        member: '佐藤',
+        product,
+        project: '月次締め',
+        date: '2026-12-01',
+        minutes: 90,
+        note: '照合',
+      },
       {
         member: '佐藤',
         enteredBy: '田中',
@@ -108,6 +115,8 @@ test('captures every screen', async ({ app, browser, screen, seed }) => {
   }
 
   // Written last, so an incomplete set is never published.
-  const report = shots.map(({ file, title, path }) => `## ${title} \`${path}\`\n\n![${title}](${file}.png)\n`);
+  const report = shots.map(
+    ({ file, title, path }) => `## ${title} \`${path}\`\n\n![${title}](${file}.png)\n`,
+  );
   await writeFile(`${output}screens.md`, report.join('\n'));
 });
