@@ -30,6 +30,14 @@ async function fillEntry(screen: Screen, { date, project, time, note }: Entry) {
 const row = (screen: Screen, note: string) =>
   screen.getByRole('row').filter({ hasText: note });
 
+test('is reachable from the home page', async ({ app, browser, screen }) => {
+  await app.open('/');
+  await screen.getByRole('link', '工数を入力').tap();
+
+  await expect(browser).toHaveURL('/time');
+  await expect(screen.getByRole('heading', '工数入力')).toBeVisible();
+});
+
 test.describe('time entry', () => {
   test.beforeEach(async ({ seed }) => {
     await seed({
@@ -55,6 +63,9 @@ test.describe('time entry', () => {
     await fillEntry(screen, { date: '2026-12-02', project: closing, time: '1.5', note: '照合' });
     await screen.getByRole('button', '記録').tap();
     await row(screen, '照合').waitFor();
+    // Cleared for the next entry, unlike the date and the project.
+    await expect(screen.getByLabel('時間')).toHaveValue('');
+    await expect(screen.getByLabel('メモ')).toHaveValue('');
     await fillEntry(screen, { date: '2026-12-01', project: billing, time: '0:45', note: '送付' });
     await screen.getByRole('button', '記録').tap();
     await row(screen, '送付').waitFor();

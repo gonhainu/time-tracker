@@ -2,7 +2,6 @@ mod members;
 mod products;
 mod projects;
 mod time;
-mod todos;
 
 use topcoat::{
     Result,
@@ -117,12 +116,6 @@ async fn home(cx: &Cx) -> Result<impl View> {
                             href=(href!(members::page))
                         >
                             "メンバー"
-                        </a>
-                        <a
-                            class=(button_variants(ButtonVariant::Ghost, ButtonSize::Md))
-                            href=(href!(todos::page))
-                        >
-                            "Todo example"
                         </a>
                     </div>
                 )
