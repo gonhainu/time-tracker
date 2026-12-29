@@ -23,11 +23,15 @@ jobs:
       pull-requests: write
 
     steps:
-      # The review reads REVIEW.md from origin/main, so fetch every branch.
+      # The review reads REVIEW.md from the default branch, so fetch every branch.
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # Checkout leaves origin/HEAD unset. Without it the review ignores REVIEW.md.
+      - name: Set the default branch
+        run: git remote set-head origin main
 
       # The job's own token replaces the Claude GitHub App, which can also write code.
       - uses: anthropics/claude-code-action@v1.0.298
