@@ -75,6 +75,11 @@ setup() {
       sed -E "/^DATABASE_URL=/s#@([^:/@]+)(:[0-9]+)?/#@\1:$postgres_port/#"
     printf 'COMPOSE_PROJECT_NAME=%s\nPOSTGRES_PORT=%s\nPORT=%s\n' "$project" "$postgres_port" "$app_port"
   } >"$temporary"
+  # Otherwise the application would silently use another checkout's database.
+  if ! grep -q "^DATABASE_URL=.*:$postgres_port/" "$temporary"; then
+    echo "Could not set the port in DATABASE_URL in $source. Write it as postgres://user:password@host:port/database." >&2
+    exit 1
+  fi
   mv "$temporary" .env
   echo "Wrote .env for this worktree: PostgreSQL on port $postgres_port, the application on port $app_port."
 }

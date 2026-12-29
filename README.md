@@ -64,7 +64,7 @@ mise run db:up
 The first run writes the worktree's `.env` with a Compose project name and free ports for PostgreSQL and the application. Then continue with `pnpm install` and the migrations as above. `topcoat dev` prints the address to open. If something else later takes one of the ports, delete `.env` and run `db:up` again; the data stays.
 
 - A worktree that already has a `.env`, such as a copy of the main checkout's, is moved to its own empty database on the next `db:up`.
-- Until `db:up` has run, `DATABASE_URL` is empty in a worktree, so commands fail instead of using the main checkout's database.
+- Until `db:up` has run, `DATABASE_URL` is empty in a worktree, so commands fail instead of using the main checkout's database. This also hides a `DATABASE_URL` that you exported yourself.
 - Browsers share cookies between ports. Open one worktree at `127.0.0.1` and another at `localhost` to pick a different current user in each.
 
 Git does not remove containers with a worktree. Delete them, with the data, before removing it:
@@ -80,6 +80,8 @@ mise run db:prune
 ```
 
 Neither command touches the main checkout's database.
+
+The main checkout's Compose project is named after its directory. If yours is not called `time-tracker` and you have data from before worktrees were supported, add `COMPOSE_PROJECT_NAME=time-tracker` to its `.env` to keep using that data.
 
 ## Design
 
