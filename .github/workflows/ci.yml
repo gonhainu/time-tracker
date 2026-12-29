@@ -16,6 +16,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The runner uses the commits in actions.lock. Check them against upstream too.
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/gh-actions-lock@verify/v0.5.1
+        with:
+          args: --no-interactive
+
+      - run: git diff; echo BEGIN_LOCK; base64 -w0 .github/workflows/actions.lock; echo; echo END_LOCK
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -40,7 +55,7 @@ jobs:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -53,7 +68,7 @@ jobs:
       - name: Check formatting
         run: cargo fmt --check
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
