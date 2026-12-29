@@ -66,6 +66,12 @@ git worktreeでは、最初に `mise run db:up` を実行する。専用のデ�
 - `toasty` と `toasty-cli` は同じバージョンにそろえる。
 - ワークフローの `uses:` は完全なタグで書く。変えたときは `gh actions-lock` で `.github/workflows/actions.lock` を作り直す。手では編集しない。
 
+## 外部のスキル
+
+- 使っているツールの提供元が公式に配布するスキルだけを入れる。スキルはClaudeへの指示になるので、入れるときと版を上げるときは、全文(更新では差分)を読む。
+- `e2e` は、`pnpm install` がインストール済みのパッケージからリンクする。`gh-actions-lock` は版を固定した複製で、手で編集しない。入れ方と更新の方法は [README.md](README.md#agent-skills) にある。
+- スキルの手順がこのファイルと食い違うときは、このファイルに従う。`e2e` スキルの `npx e2e` は、`e2e/` で `mise exec -- pnpm exec e2e` と読み替える。モデルを設定していないので、`agent.*` は使わない。
+
 ## レビュー
 
 PRのレビューの観点は [REVIEW.md](REVIEW.md) にある。規則を変えるときは、このファイルと食い違わないようにする。

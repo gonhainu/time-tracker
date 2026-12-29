@@ -127,13 +127,26 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
-| `.claude/skills/` | Instructions that Claude Code loads only for the work they cover, such as designing screens. |
+| `.claude/skills/` | Instructions that Claude Code loads only for the work they cover, such as designing screens. Some come from [the tools themselves](#agent-skills). |
 | `scripts/worktree-db.sh` | Gives each git worktree its own PostgreSQL. The `db:*` mise tasks call it. |
 | `toasty/` | The database migrations. Commit them with your code. |
 | `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. A package of the pnpm workspace. |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | The root of the pnpm workspace, with the packages the build needs. |
 
 Pages in `app` use features and components. A feature can use shared components but never imports from `app`, and shared components never import from a feature.
+
+## Agent skills
+
+Two of the skills in `.claude/skills/` are published by the makers of the tools:
+
+- `e2e`, for writing, running, and debugging the end-to-end tests, ships in the `e2e` package. `pnpm install` links it, as `permissions` in [`pnpm-workspace.yaml`](pnpm-workspace.yaml) allows, so it always matches the installed version. The link is not committed, and pnpm maintains the `.gitignore` next to it.
+- `gh-actions-lock`, for updating `actions.lock` and reading its findings, is a copy pinned to a release. To move it to another release, run this and commit the result:
+
+  ```sh
+  gh skill install github/gh-actions-lock gh-actions-lock --agent claude-code --pin v0.5.1 --force
+  ```
+
+Claude follows these files as instructions, so read what changed before merging an update to either, including a Dependabot update of `e2e`.
 
 ## End-to-end tests
 

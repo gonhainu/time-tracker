@@ -7,3 +7,12 @@ saveExact: true
 # The Tailwind CLI that `build.rs` downloads has its own copy of Tailwind CSS. The theme's
 # peer dependency would install a second one, with a version of its own to maintain.
 autoInstallPeers: false
+
+# Link the e2e skill from the installed package, so it always matches that version. The list
+# keeps out skills that a later version adds until someone has read them.
+permissions:
+  e2e:
+    skills: [e2e]
+skills:
+  dirs:
+    - .claude/skills
