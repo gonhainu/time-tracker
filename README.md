@@ -40,7 +40,7 @@ Then open <http://127.0.0.1:3000>.
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, fails if a model changed without a migration, and runs the [end-to-end tests](#end-to-end-tests). It also checks [`actions.lock`](.github/workflows/actions.lock), described below. Run the first three locally before pushing:
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. It also checks [`actions.lock`](.github/workflows/actions.lock), described below. Run the first three locally before pushing:
 
 ```sh
 mise exec -- cargo fmt --check
@@ -48,7 +48,7 @@ mise exec -- cargo clippy --locked --all-targets -- -D warnings
 mise exec -- cargo test --locked
 ```
 
-The job that builds the application runs on an Arm runner (`ubuntu-26.04-arm`) and uses the stable Rust that ships with the runner image. It can be a few weeks older than the one mise installs, so the newest Clippy lints may show up locally first.
+The jobs that build the application run on Arm runners (`ubuntu-26.04-arm`) and use the stable Rust that ships with the runner image. It can be a few weeks older than the one mise installs, so the newest Clippy lints may show up locally first.
 
 `actions.lock` pins every action the workflows use to a commit. Do not edit it by hand. After adding a workflow or changing a `uses:`, regenerate it with [gh-actions-lock](https://github.com/github/gh-actions-lock) and commit the result:
 
@@ -93,7 +93,7 @@ cd e2e
 mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 ```
 
-CI runs the same tests after the other checks pass, and keeps the report as an artifact. They share one job with those checks, so the application is built and billed once.
+[`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact.
 
 When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
 
