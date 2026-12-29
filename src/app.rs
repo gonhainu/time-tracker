@@ -131,6 +131,9 @@ async fn site_nav(cx: &Cx) -> Result<impl View> {
             <a class="underline underline-offset-4" href=(href!(products::page))>
                 "プロダクト"
             </a>
+            <a class="underline underline-offset-4" href=(href!(members::page))>
+                "メンバー"
+            </a>
         </nav>
     })
 }
