@@ -1,6 +1,9 @@
 # time-tracker
 
-A [Topcoat](https://github.com/tokio-rs/topcoat) application.
+A [Topcoat](https://github.com/tokio-rs/topcoat) application that records time per project and calculates each project's ROI.
+
+- `/projects`: add projects with the amount they return, and compare their time, cost, and ROI. The hourly rate is a trial value that is not saved.
+- `/time`: record, edit, and delete time per project.
 
 ## Development
 

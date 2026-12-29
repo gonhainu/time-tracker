@@ -1,3 +1,5 @@
+mod projects;
+mod time;
 mod todos;
 
 use topcoat::{
@@ -5,11 +7,10 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     font::{Font, fontsource::fontsource_font},
-    icon::{icon, iconify::iconify_icon},
     router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
     runtime::RuntimeLayer,
     tailwind,
-    view::{View, attributes, view},
+    view::{View, component, view},
 };
 
 use crate::components::{
@@ -36,7 +37,7 @@ pub fn router() -> RouterBuilder {
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang="ja">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,30 +58,56 @@ async fn home(cx: &Cx) -> Result<impl View> {
         <main class="mx-auto max-w-2xl px-4 py-16">
             card(
                 card_header(
-                    card_title(
-                        icon(
-                            data: iconify_icon!("lucide:sparkles"),
-                            attrs: attributes! { class="inline-block" }
-                        )
-                        " "
-                        "time-tracker"
-                    )
+                    card_title("工数管理")
                     card_description(
-                        "Edit "
-                        <code>"src/app.rs"</code>
-                        " and save to see your changes."
+                        "プロジェクトごとに工数を記録し、ROIを計測します。"
                     )
                 )
                 card_content(
-                    // A link styled like a button, with the button component's classes.
-                    <a
-                        class=(button_variants(ButtonVariant::Primary, ButtonSize::Md))
-                        href=(href!(todos::page))
-                    >
-                        "Todo example"
-                    </a>
+                    // Links styled like buttons, with the button component's classes.
+                    <div class="flex flex-wrap gap-2">
+                        <a
+                            class=(button_variants(
+                                ButtonVariant::Primary,
+                                ButtonSize::Md,
+                            ))
+                            href=(href!(time::page))
+                        >
+                            "工数を入力"
+                        </a>
+                        <a
+                            class=(button_variants(
+                                ButtonVariant::Outline,
+                                ButtonSize::Md,
+                            ))
+                            href=(href!(projects::page))
+                        >
+                            "プロジェクトとROI"
+                        </a>
+                        <a
+                            class=(button_variants(ButtonVariant::Ghost, ButtonSize::Md))
+                            href=(href!(todos::page))
+                        >
+                            "Todo example"
+                        </a>
+                    </div>
                 )
             )
         </main>
+    })
+}
+
+/// Links between the time and project pages.
+#[component]
+async fn site_nav(cx: &Cx) -> Result<impl View> {
+    Ok(view! {
+        <nav class="mb-6 flex gap-4 text-sm">
+            <a class="underline underline-offset-4" href=(href!(time::page))>
+                "工数入力"
+            </a>
+            <a class="underline underline-offset-4" href=(href!(projects::page))>
+                "プロジェクトとROI"
+            </a>
+        </nav>
     })
 }
