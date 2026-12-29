@@ -167,11 +167,12 @@ jobs:
       # Publishing the same name again adds a version to the artifact.
       - name: Publish the results
         env:
+          E2E_RESULT: ${{ needs.e2e.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir report
           # There is no report when the job failed before the tests ran.
-          gh run download "$GITHUB_RUN_ID" --name e2e-report --dir report || true
+          gh run download "$GITHUB_RUN_ID" --name e2e-report --dir report || [ "$E2E_RESULT" != success ]
           cd report
           if [ -f summary.md ]; then
             cp summary.md body.md
@@ -188,9 +189,12 @@ jobs:
           done
 
           attachments=()
+          # Files from the report only, since the pull request's code wrote the paths in the body.
           while read -r image; do
-            attachments+=(--attach "$image")
-          done < <(grep -o '](results/[^)]*\.png)' body.md | sed 's/^](//; s/)$//' | sort -u | head -n 50)
+            if grep -qF "]($image)" body.md; then
+              attachments+=(--attach "$image")
+            fi
+          done < <(find results -type f -name '*.png' 2>/dev/null)
           gh pr-artifact publish "$PULL_REQUEST" --name E2Eテスト --body-file body.md \
             --commit "$HEAD_SHA" "${attachments[@]}"
 
