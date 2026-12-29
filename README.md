@@ -70,8 +70,30 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
 | `toasty/` | The database migrations. Commit them with your code. |
+| `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. |
 
 Pages in `app` use features and components. A feature can use shared components but never imports from `app`, and shared components never import from a feature.
+
+## End-to-end tests
+
+The tests in `e2e/tests` drive the application in Chromium with [e2e](https://e2e.com). With PostgreSQL running, build the application and run them:
+
+```sh
+mise run e2e
+```
+
+Each run creates its own database on the server that `DATABASE_URL` names and drops it afterwards, so the tests do not touch your development data. The first run downloads Chromium.
+
+To rerun one test without rebuilding, name its file and line:
+
+```sh
+cd e2e
+mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
+```
+
+[`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact.
+
+When a test fails, start with `e2e/.e2e/results/<test>/trace.md`.
 
 ## Learn more
 

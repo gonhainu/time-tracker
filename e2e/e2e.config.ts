@@ -1,0 +1,33 @@
+import { fileURLToPath } from 'node:url';
+import { web } from '@e2e-dev/web';
+import { defineConfig } from 'e2e';
+import { database } from './services/database.ts';
+
+// Built by `topcoat asset bundle`, which also puts the assets next to the executable.
+const app = fileURLToPath(new URL('../target/debug/time-tracker', import.meta.url));
+
+export default defineConfig({
+  tests: 'tests/**/*.e2e.ts',
+  services: { database },
+  // Every test empties the one database, so tests cannot run in parallel.
+  workers: 1,
+  targets: [
+    {
+      name: 'chromium',
+      engine: web({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' }),
+      app: {
+        // Port 0 takes a free port, so a running `topcoat dev` does not get in the way.
+        url: 'http://127.0.0.1:0',
+        command: {
+          executable: app,
+          env: ({ services }) => ({
+            HOST: '127.0.0.1',
+            PORT: '{port}',
+            DATABASE_URL: services.database.url,
+          }),
+          log: '.e2e/logs/app.log',
+        },
+      },
+    },
+  ],
+});
