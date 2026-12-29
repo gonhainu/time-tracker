@@ -127,6 +127,7 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
+| `.claude/skills/` | Instructions that Claude Code loads only for the work they cover, such as designing screens. |
 | `scripts/worktree-db.sh` | Gives each git worktree its own PostgreSQL. The `db:*` mise tasks call it. |
 | `toasty/` | The database migrations. Commit them with your code. |
 | `e2e/` | The end-to-end tests, which are TypeScript and run on Node.js. A package of the pnpm workspace. |
