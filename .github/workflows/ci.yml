@@ -31,22 +31,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
-    # Same image as compose.yaml.
-    services:
-      postgres:
-        image: postgres:18-bookworm
-        env:
-          POSTGRES_DB: time_tracker
-          POSTGRES_USER: time_tracker
-          POSTGRES_PASSWORD: local_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U time_tracker -d time_tracker"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-
     env:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
 
@@ -55,11 +39,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # mise.toml asks for the latest stable Rust.
-      - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy
-          rustup default stable
+      # Pulls the image while the next steps run.
+      - name: Start PostgreSQL in the background
+        run: nohup docker compose up -d postgres > "$RUNNER_TEMP/postgres.log" 2>&1 &
+
+      # The runner image has a recent stable Rust. Downloading the newest one takes 10 seconds.
+      - name: Show the Rust version
+        run: rustc --version
 
       - name: Check formatting
         run: cargo fmt --check
@@ -71,6 +57,11 @@ jobs:
 
       - name: Test
         run: cargo test --locked
+
+      - name: Wait for PostgreSQL
+        run: |
+          timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
+            { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
 
       - name: Apply migrations to an empty database
         run: cargo run --locked -- toasty migration apply
