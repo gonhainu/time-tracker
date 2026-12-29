@@ -98,7 +98,7 @@ pub async fn select(
     Ok(view! {
         <span
             class=(class!(
-                "relative block",
+                "relative block has-[:disabled]:[&>svg]:text-disabled",
                 "[&>select]:[appearance:base-select]",
                 "[&:has(select:open)>svg]:rotate-180",
                 attrs.remove("class"),

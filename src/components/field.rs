@@ -17,7 +17,7 @@ use topcoat::{
 ///         id: "time",
 ///         label: "Time",
 ///         required: true,
-///         support: "For example, 1:30",
+///         support: Some("For example, 1:30"),
 ///         input(
 ///             attrs: attributes! {
 ///                 id="time"
