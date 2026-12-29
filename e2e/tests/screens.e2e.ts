@@ -99,7 +99,7 @@ test('captures every screen', async ({ app, browser, screen, seed }) => {
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   // Tall enough that no screen is cut off with this data.
-  await browser.setViewport({ width: 1280, height: 900 });
+  await browser.setViewport({ width: 1280, height: 1100 });
 
   for (const shot of shots) {
     await capture(app, screen, shot);

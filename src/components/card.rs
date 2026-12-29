@@ -7,8 +7,8 @@ use topcoat::{
 /// Classes for a card with vertically stacked sections. Each section supplies its own
 /// horizontal padding so other content can span the full width.
 const CARD: StaticClass = class!(
-    "flex flex-col gap-5 rounded-xl border border-border bg-card py-6",
-    "text-card-foreground shadow-sm",
+    "flex flex-col gap-5 rounded-lg border border-border bg-card py-6",
+    "text-card-foreground",
     "has-[>[data-slot=table]:first-child]:overflow-hidden",
     "has-[>[data-slot=table]:first-child]:pt-0",
     "has-[>[data-slot=table]:last-child]:overflow-hidden",
@@ -72,7 +72,7 @@ pub async fn card_title(
 ) -> Result<impl View> {
     Ok(view! {
         <h3
-            class=(class!("text-base leading-none font-semibold", attrs.remove("class")))
+            class=(class!("text-xl leading-normal font-bold", attrs.remove("class")))
             (attrs)
         >
             (child)
@@ -88,10 +88,7 @@ pub async fn card_description(
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     Ok(view! {
-        <p
-            class=(class!("text-sm text-muted-foreground", attrs.remove("class")))
-            (attrs)
-        >
+        <p class=(class!("text-muted-foreground", attrs.remove("class"))) (attrs)>
             (child)
         </p>
     })

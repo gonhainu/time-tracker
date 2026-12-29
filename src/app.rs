@@ -9,7 +9,10 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     cookie::CookieLayer,
-    router::{RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page},
+    router::{
+        RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page,
+        request::uri,
+    },
     runtime::RuntimeLayer,
     tailwind,
     view::{View, component, view},
@@ -68,7 +71,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
     Ok(view! {
-        <main class="mx-auto max-w-2xl px-4 py-16">
+        <main class="mx-auto max-w-3xl px-4 py-16">
             card(
                 card_header(
                     card_title("工数管理")
@@ -128,23 +131,36 @@ async fn home(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// Links between the time, project, product, and member pages.
+/// Links between the time, project, product, and member pages, marking the current one.
 #[component]
 async fn site_nav(cx: &Cx) -> Result<impl View> {
+    let current = uri(cx).path();
+    let links = [
+        (href!(time::page).resolve(cx), "工数入力"),
+        (href!(projects::page).resolve(cx), "プロジェクト"),
+        (href!(products::page).resolve(cx), "プロダクト"),
+        (href!(members::page).resolve(cx), "メンバー"),
+    ];
     Ok(view! {
-        <nav class="mb-6 flex gap-4 text-sm">
-            <a class="underline underline-offset-4" href=(href!(time::page))>
-                "工数入力"
-            </a>
-            <a class="underline underline-offset-4" href=(href!(projects::page))>
-                "プロジェクト"
-            </a>
-            <a class="underline underline-offset-4" href=(href!(products::page))>
-                "プロダクト"
-            </a>
-            <a class="underline underline-offset-4" href=(href!(members::page))>
-                "メンバー"
-            </a>
+        <nav class="mb-10 border-b border-border" aria-label="メインメニュー">
+            <ul class="flex flex-wrap">
+                for (href, label) in links {
+                    <li>
+                        <a
+                            class="flex min-h-14 items-center border-b-4 border-transparent \
+                                px-4 pt-1 leading-[1.3] focus-indicator \
+                                hover:border-foreground hover:bg-muted \
+                                aria-[current=page]:border-primary \
+                                aria-[current=page]:font-bold \
+                                aria-[current=page]:text-primary-hover"
+                            aria-current=((href == current).then_some("page"))
+                            href=(&href)
+                        >
+                            (label)
+                        </a>
+                    </li>
+                }
+            </ul>
         </nav>
     })
 }

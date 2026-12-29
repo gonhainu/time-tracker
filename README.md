@@ -47,6 +47,14 @@ mise exec -- topcoat dev
 
 Then open <http://127.0.0.1:3000>.
 
+## Design
+
+The screens borrow from the [Digital Agency Design System](https://design.digital.go.jp/dads/) (DADS) of Japan: its colors, focus indicator, control sizes, and form and table conventions. They do not follow all of it, and leave out the agency's logo and illustrations. This application is not made or endorsed by the Digital Agency.
+
+- [`styles.css`](styles.css) holds the tokens, with the color values of [`@digital-go-jp/design-tokens`](https://www.npmjs.com/package/@digital-go-jp/design-tokens) 2.1.0. There is no dark theme, because DADS does not define one.
+- [`src/components`](src/components) holds the controls. Wrap a control in `field` for its label, required mark, and support text, and put data in `table`.
+- When changing a component, take the states and sizes from the [official HTML examples](https://github.com/digital-go-jp/design-system-example-components-html), whose `develop-component` skill explains their CSS rules.
+
 ## Continuous integration
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. It also checks [`actions.lock`](.github/workflows/actions.lock), described below. Run the first three locally before pushing:

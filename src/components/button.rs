@@ -10,14 +10,14 @@ use topcoat::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[allow(dead_code)]
 pub enum ButtonVariant {
-    /// The primary-filled button for the main action.
+    /// The primary-filled button for the main action. Use one per screen.
     #[default]
     Primary,
-    /// A muted, tinted fill for secondary actions.
+    /// A tinted fill for secondary actions.
     Secondary,
-    /// A hairline-bordered button on the page background.
+    /// A bordered button for secondary actions.
     Outline,
-    /// No fill until hovered, for toolbars and inline actions.
+    /// Underlined text without a fill, for the least important actions.
     Ghost,
     /// A destructive-filled button for actions such as deleting data.
     Destructive,
@@ -31,23 +31,34 @@ impl ButtonVariant {
     fn classes(self) -> StaticClass {
         match self {
             Self::Primary => class!(
-                "border-transparent bg-primary text-primary-foreground shadow-xs",
-                "hover:bg-primary/90 active:bg-primary/80",
+                "border-transparent bg-primary text-primary-foreground",
+                "hover:bg-primary-hover hover:underline",
+                "active:bg-primary-active active:underline",
+                "disabled:bg-disabled",
             ),
             Self::Secondary => class!(
-                "border-transparent bg-foreground/5 text-foreground shadow-xs",
-                "hover:bg-foreground/10 active:bg-foreground/15",
+                "border-transparent bg-primary-subtle text-primary",
+                "hover:bg-primary-subtle-hover hover:text-primary-hover hover:underline",
+                "active:bg-primary-subtle-active active:text-primary-active active:underline",
+                "disabled:bg-muted disabled:text-disabled",
             ),
             Self::Outline => class!(
-                "border-border text-foreground hover:bg-foreground/5",
-                "active:bg-foreground/10",
+                "border-current bg-background text-primary",
+                "hover:bg-primary-subtle-hover hover:text-primary-hover hover:underline",
+                "active:bg-primary-subtle-active active:text-primary-active active:underline",
+                "disabled:text-disabled",
             ),
             Self::Ghost => class!(
-                "border-transparent text-foreground hover:bg-foreground/5 active:bg-foreground/10",
+                "border-transparent text-primary underline",
+                "hover:bg-primary-subtle hover:text-primary-hover hover:decoration-[0.1875rem]",
+                "active:bg-primary-subtle-hover active:text-primary-active",
+                "disabled:text-disabled",
             ),
             Self::Destructive => class!(
-                "border-transparent bg-destructive text-destructive-foreground shadow-xs",
-                "hover:bg-destructive/90 active:bg-destructive/80",
+                "border-transparent bg-destructive text-destructive-foreground",
+                "hover:bg-destructive-hover hover:underline",
+                "active:bg-destructive-active active:underline",
+                "disabled:bg-disabled",
             ),
         }
     }
@@ -74,10 +85,15 @@ impl ButtonSize {
     /// Classes for the button dimensions. Text size stays the same across sizes.
     fn classes(self) -> StaticClass {
         match self {
-            Self::Sm => class!("h-8 gap-1.5 rounded-md px-3"),
-            Self::Md => class!("h-9 gap-2 rounded-lg px-4"),
-            Self::Lg => class!("h-10 gap-2 rounded-lg px-5"),
-            Self::Icon => class!("size-9 rounded-lg"),
+            // Extends the area that responds to a tap to 44px, beyond the visible button.
+            Self::Sm => class!(
+                "relative min-h-9 min-w-20 gap-1 rounded-md px-3 py-0.5",
+                "after:absolute after:inset-x-0 after:top-1/2 after:h-11",
+                "after:-translate-y-1/2 after:content-['']",
+            ),
+            Self::Md => class!("min-h-12 min-w-24 gap-1 rounded-lg px-4 py-2"),
+            Self::Lg => class!("min-h-14 min-w-34 gap-1 rounded-lg px-4 py-3"),
+            Self::Icon => class!("size-12 rounded-lg"),
         }
     }
 }
@@ -86,9 +102,9 @@ impl ButtonSize {
 /// every variant.
 const BASE: StaticClass = class!(
     "inline-flex shrink-0 items-center justify-center border",
-    "text-sm font-medium whitespace-nowrap transition-colors outline-none select-none",
-    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-    "focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
+    "text-base leading-none font-bold whitespace-nowrap underline-offset-[0.1875rem]",
+    "transition-[color,background-color,border-color] select-none focus-indicator",
+    "disabled:pointer-events-none",
 );
 
 /// Builds the full class list for a button of the given `variant` and `size`.

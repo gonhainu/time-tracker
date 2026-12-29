@@ -17,8 +17,10 @@ use topcoat::{
 
 use super::site_nav;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
+use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::select::select;
+use crate::components::table::table;
 use crate::features::current_user::{choose, current_user};
 use crate::features::member::Member;
 use crate::features::project::Project;
@@ -44,19 +46,22 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-10">
+        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
             site_nav()
-            <h1 class="text-3xl font-semibold tracking-tight">"工数入力"</h1>
+            <h1>"工数入力"</h1>
             // Stands in for sign-in.
             <form
                 method="post"
                 action=(href!(switch_user))
                 class="mt-4 flex flex-wrap items-end gap-2"
             >
-                <label class="grid grow gap-1 text-sm">
-                    "操作中のユーザー(ログインの代わり)"
+                field(
+                    id: "user",
+                    label: "操作中のユーザー(ログインの代わり)",
+                    required: true,
+                    attrs: attributes! { class="grow" },
                     select(
-                        attrs: attributes! { name="user" required="" },
+                        attrs: attributes! { id="user" name="user" required="" },
                         <option value="">"選択してください"</option>
                         for item in &members {
                             <option
@@ -67,7 +72,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             </option>
                         }
                     )
-                </label>
+                )
                 button(
                     variant: ButtonVariant::Outline,
                     attrs: attributes! { type="submit" },
@@ -81,7 +86,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
             }
             <form
                 id="entry-form"
-                class="mt-6 grid gap-4 sm:grid-cols-2"
+                class="mt-8 grid gap-6 sm:grid-cols-2"
                 hidden=(user_id.is_none())
                 @submit=$(async |e: Event| {
                     e.prevent_default();
@@ -106,10 +111,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 })
             >
                 if can_enter_for_others {
-                    <label class="grid gap-1 text-sm sm:col-span-2">
-                        "対象者"
+                    field(
+                        id: "member",
+                        label: "対象者",
+                        required: true,
+                        attrs: attributes! { class="sm:col-span-2" },
                         select(
                             attrs: attributes! {
+                                id="member"
                                 name="member"
                                 required=""
                                 :value=$(member.get())
@@ -128,12 +137,15 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                 <option value=(item.id.to_string())>(&item.name)</option>
                             }
                         )
-                    </label>
+                    )
                 }
-                <label class="grid gap-1 text-sm">
-                    "作業日"
+                field(
+                    id: "work-date",
+                    label: "作業日",
+                    required: true,
                     input(
                         attrs: attributes! {
+                            id="work-date"
                             type="date"
                             name="work_date"
                             required=""
@@ -141,11 +153,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             @input=$(|e: Event| work_date.set(e.target.value))
                         }
                     )
-                </label>
-                <label class="grid gap-1 text-sm">
-                    "プロジェクト"
+                )
+                field(
+                    id: "project",
+                    label: "プロジェクト",
+                    required: true,
                     select(
                         attrs: attributes! {
+                            id="project"
                             name="project"
                             required=""
                             :value=$(project.get())
@@ -160,34 +175,41 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             </option>
                         }
                     )
-                </label>
-                <label class="grid gap-1 text-sm">
-                    "時間"
+                )
+                field(
+                    id: "time",
+                    label: "時間",
+                    required: true,
+                    support: Some("1:30 または 1.5 のように入力します。"),
                     input(
                         attrs: attributes! {
+                            id="time"
                             type="text"
                             name="time"
                             required=""
                             autocomplete="off"
-                            placeholder="1:30 または 1.5"
+                            aria-describedby="time-support"
                             :value=$(time.get())
                             @input=$(|e: Event| time.set(e.target.value))
                         }
                     )
-                </label>
-                <label class="grid gap-1 text-sm">
-                    "メモ(任意)"
+                )
+                field(
+                    id: "note",
+                    label: "メモ",
+                    required: false,
                     input(
                         attrs: attributes! {
+                            id="note"
                             type="text"
                             name="note"
                             :value=$(note.get())
                             @input=$(|e: Event| note.set(e.target.value))
                         }
                     )
-                </label>
+                )
                 <p
-                    class="text-sm text-destructive sm:col-span-2"
+                    class="error-text sm:col-span-2"
                     role="alert"
                     :hidden=$(error.get().is_empty())
                 >
@@ -222,8 +244,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 revision: revision,
                 editing: editing.clone(),
                 member: member.clone(),
-                work_date: work_date,
-                project: project,
+                work_date: work_date.clone(),
+                project: project.clone(),
                 time: time.clone(),
                 note: note.clone(),
                 error: error.clone()
@@ -260,7 +282,7 @@ pub async fn entry_list(
     };
 
     Ok(view! {
-        <h2 class="mt-10 text-xl font-semibold">"記録した工数"</h2>
+        <h2 class="mt-12">"記録した工数"</h2>
         if member_id.is_none() {
             <p class="mt-4">
                 "操作中のユーザーを選ぶと、工数を入力できます。"
@@ -269,21 +291,22 @@ pub async fn entry_list(
             <p class="mt-4">"まだ記録がありません。"</p>
         } else {
             if entries.len() == LIST_LIMIT {
-                <p class="mt-2 text-sm text-muted-foreground">
+                <p class="mt-2 text-muted-foreground">
                     "新しい順に"
                     (LIST_LIMIT)
                     "件まで表示します。"
                 </p>
             }
-            <table class="mt-4 w-full text-left text-sm">
+            table(
+                attrs: attributes! { class="mt-4" },
                 <thead>
-                    <tr class="border-b border-border">
-                        <th class="py-2 pr-3 font-medium">"作業日"</th>
-                        <th class="py-2 pr-3 font-medium">"プロダクト"</th>
-                        <th class="py-2 pr-3 font-medium">"プロジェクト"</th>
-                        <th class="py-2 pr-3 text-right font-medium">"時間"</th>
-                        <th class="py-2 pr-3 font-medium">"メモ"</th>
-                        <th></th>
+                    <tr>
+                        <th scope="col">"作業日"</th>
+                        <th scope="col">"プロダクト"</th>
+                        <th scope="col">"プロジェクト"</th>
+                        <th scope="col" class="text-right">"時間"</th>
+                        <th scope="col">"メモ"</th>
+                        <th scope="col"><span class="sr-only">"操作"</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -294,25 +317,21 @@ pub async fn entry_list(
                         let entry_project = entry.project_id.to_string();
                         let entry_time = format_minutes(entry.minutes);
                         let entry_note = entry.note.clone();
-                        <tr id=(format!("entry-{id}")) class="border-b border-border">
-                            <td class="py-2 pr-3 whitespace-nowrap">(&entry_date)</td>
-                            <td class="py-2 pr-3">
-                                (&entry.project.get().product.get().name)
-                            </td>
-                            <td class="py-2 pr-3">(&entry.project.get().name)</td>
-                            <td class="py-2 pr-3 text-right tabular-nums">
-                                (&entry_time)
-                            </td>
-                            <td class="py-2 pr-3">
+                        <tr id=(format!("entry-{id}"))>
+                            <td class="whitespace-nowrap">(&entry_date)</td>
+                            <td>(&entry.project.get().product.get().name)</td>
+                            <td>(&entry.project.get().name)</td>
+                            <td class="text-right tabular-nums">(&entry_time)</td>
+                            <td>
                                 (&entry_note)
                                 if entry.entered_by_id != entry.member_id {
-                                    <span class="block text-xs text-muted-foreground">
+                                    <span class="block text-sm text-muted-foreground">
                                         "代理入力: "
                                         (&entry.entered_by.get().name)
                                     </span>
                                 }
                             </td>
-                            <td class="py-2 text-right whitespace-nowrap">
+                            <td class="text-right whitespace-nowrap">
                                 button(
                                     variant: ButtonVariant::Outline,
                                     size: ButtonSize::Sm,
@@ -354,7 +373,7 @@ pub async fn entry_list(
                         </tr>
                     }
                 </tbody>
-            </table>
+            )
         }
     })
 }
