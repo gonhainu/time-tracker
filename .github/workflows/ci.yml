@@ -47,6 +47,13 @@ jobs:
       - name: Show the Rust version
         run: rustc --version
 
+      # Rust links with LLD by default on x86-64 but not on Arm, where the default is slower.
+      - name: Link with the LLD that ships with Rust
+        run: |
+          lld="$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)/bin/gcc-ld"
+          test -x "$lld/ld.lld"
+          echo "RUSTFLAGS=-Clink-arg=-B$lld -Clink-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+
       - name: Check formatting
         run: cargo fmt --check
 
