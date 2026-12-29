@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { defineService } from 'e2e';
-import pg from 'pg';
+import { Client } from 'pg';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const app = fileURLToPath(new URL('../../target/debug/time-tracker', import.meta.url));
@@ -24,7 +24,7 @@ export const database = defineService({
     const url = new URL(serverUrl);
     url.pathname = `/${name}`;
 
-    const server = new pg.Client({ connectionString: serverUrl });
+    const server = new Client({ connectionString: serverUrl });
     await server.connect();
     try {
       await server.query(`CREATE DATABASE ${name}`);
@@ -35,7 +35,7 @@ export const database = defineService({
           signal,
         });
 
-        const client = new pg.Client({ connectionString: url.href });
+        const client = new Client({ connectionString: url.href });
         await client.connect();
         try {
           yield {

@@ -27,8 +27,7 @@ async function fillEntry(screen: Screen, { date, project, time, note }: Entry) {
 }
 
 // By part of the text, because the note shares its cell with who entered the time.
-const row = (screen: Screen, note: string) =>
-  screen.getByRole('row').filter({ hasText: note });
+const row = (screen: Screen, note: string) => screen.getByRole('row').filter({ hasText: note });
 
 test('is reachable from the home page', async ({ app, browser, screen }) => {
   await app.open('/');
@@ -52,9 +51,7 @@ test.describe('time entry', () => {
   test('asks for the current user first', async ({ app, screen }) => {
     await app.open('/time');
 
-    await expect(
-      screen.getByText('操作中のユーザーを選ぶと、工数を入力できます。'),
-    ).toBeVisible();
+    await expect(screen.getByText('操作中のユーザーを選ぶと、工数を入力できます。')).toBeVisible();
     await expect(screen.getByRole('button', '記録')).toBeHidden();
   });
 

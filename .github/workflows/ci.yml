@@ -27,6 +27,40 @@ jobs:
 
       - uses: github/gh-actions-lock@verify/v0.5.1
 
+  # Static checks of the TypeScript in e2e/. They need neither the application nor a database.
+  e2e-static:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the version in package.json.
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install the Node.js packages
+        run: pnpm install --frozen-lockfile --filter time-tracker-e2e
+
+      - name: Check formatting
+        working-directory: e2e
+        run: pnpm run format:check
+
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        run: pnpm run lint --format github
+
+      - name: Check types
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        run: pnpm run typecheck
+
   check:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
