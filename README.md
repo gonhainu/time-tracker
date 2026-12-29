@@ -40,12 +40,19 @@ Then open <http://127.0.0.1:3000>.
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. Run the first three locally before pushing:
+[`ci.yml`](.github/workflows/ci.yml) runs on every pull request and on pushes to `main`. It checks formatting, Clippy warnings, and tests, applies the migrations to an empty PostgreSQL 18 database, and fails if a model changed without a migration. It also checks [`actions.lock`](.github/workflows/actions.lock), described below. Run the first three locally before pushing:
 
 ```sh
 mise exec -- cargo fmt --check
 mise exec -- cargo clippy --locked --all-targets -- -D warnings
 mise exec -- cargo test --locked
+```
+
+`actions.lock` pins every action the workflows use to a commit. Do not edit it by hand. After adding a workflow or changing a `uses:`, regenerate it with [gh-actions-lock](https://github.com/github/gh-actions-lock) and commit the result:
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock
 ```
 
 ## Project structure
