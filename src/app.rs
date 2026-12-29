@@ -1,3 +1,4 @@
+mod members;
 mod products;
 mod projects;
 mod time;
@@ -61,7 +62,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 card_header(
                     card_title("工数管理")
                     card_description(
-                        "プロダクトとプロジェクトごとに工数を記録します。"
+                        "個人の工数を、プロダクトとプロジェクトごとに記録します。"
                     )
                 )
                 card_content(
@@ -95,6 +96,15 @@ async fn home(cx: &Cx) -> Result<impl View> {
                             "プロダクト"
                         </a>
                         <a
+                            class=(button_variants(
+                                ButtonVariant::Outline,
+                                ButtonSize::Md,
+                            ))
+                            href=(href!(members::page))
+                        >
+                            "メンバー"
+                        </a>
+                        <a
                             class=(button_variants(ButtonVariant::Ghost, ButtonSize::Md))
                             href=(href!(todos::page))
                         >
@@ -107,7 +117,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// Links between the time, project, and product pages.
+/// Links between the time, project, product, and member pages.
 #[component]
 async fn site_nav(cx: &Cx) -> Result<impl View> {
     Ok(view! {

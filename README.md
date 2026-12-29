@@ -1,10 +1,11 @@
 # time-tracker
 
-A [Topcoat](https://github.com/tokio-rs/topcoat) application that records time per project, detailed enough to calculate ROI elsewhere.
+A [Topcoat](https://github.com/tokio-rs/topcoat) application that records each person's time per project, detailed enough to calculate ROI elsewhere.
 
+- `/members`: the people who record time. There is no sign-in yet, so anyone can record as anyone.
 - `/products`: the products that projects belong to.
 - `/projects`: projects with their product, whether their cost is capitalized as an asset, and their total time.
-- `/time`: record, edit, and delete time per project.
+- `/time`: record, edit, and delete one person's time per project.
 
 ## Development
 

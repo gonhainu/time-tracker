@@ -3,6 +3,7 @@
 use jiff::{Timestamp, civil::Date, tz};
 use topcoat::{Result, context::Cx};
 
+use super::member::Member;
 use super::project::Project;
 use crate::db::db;
 
@@ -12,12 +13,18 @@ const MAX_MINUTES: i64 = 24 * 60;
 /// How many entries the list shows.
 pub const LIST_LIMIT: usize = 100;
 
-/// Time spent on one project on one day.
+/// Time one member spent on one project on one day.
 #[derive(Debug, toasty::Model)]
 pub struct TimeEntry {
     #[key]
     #[auto]
     pub id: u64,
+
+    #[index]
+    pub member_id: u64,
+
+    #[belongs_to(key = member_id, references = id)]
+    pub member: toasty::Deferred<Member>,
 
     #[index]
     pub project_id: u64,
@@ -37,9 +44,10 @@ pub struct TimeEntry {
 }
 
 impl TimeEntry {
-    /// Returns the newest entries by work date, with their projects and products loaded.
-    pub async fn recent(cx: &Cx) -> Result<Vec<TimeEntry>> {
-        let entries = TimeEntry::all()
+    /// Returns a member's newest entries by work date, with their projects and products
+    /// loaded.
+    pub async fn recent(cx: &Cx, member_id: u64) -> Result<Vec<TimeEntry>> {
+        let entries = TimeEntry::filter_by_member_id(member_id)
             .include(TimeEntry::fields().project().product())
             .order_by((
                 TimeEntry::fields().work_date().desc(),
@@ -51,11 +59,13 @@ impl TimeEntry {
         Ok(entries)
     }
 
-    /// Adds an entry, or updates the one with the given id. The inner error is a message
-    /// for the user.
+    /// Adds an entry for a member, or updates the member's entry with the given id. The
+    /// inner error is a message for the user.
+    #[allow(clippy::too_many_arguments)]
     pub async fn save(
         cx: &Cx,
         id: Option<u64>,
+        member_id: &str,
         work_date: &str,
         project_id: &str,
         time: &str,
@@ -71,6 +81,13 @@ impl TimeEntry {
         let note = note.trim();
 
         let mut db = db(cx);
+        let member = match member_id.parse::<u64>() {
+            Ok(id) => Member::filter_by_id(id).first().exec(&mut db).await?,
+            Err(_) => None,
+        };
+        let Some(member) = member else {
+            return Ok(Err("記録する人を選んでください。".to_owned()));
+        };
         let project = match project_id.parse::<u64>() {
             Ok(id) => Project::filter_by_id(id).first().exec(&mut db).await?,
             Err(_) => None,
@@ -82,6 +99,7 @@ impl TimeEntry {
         match id {
             None => {
                 toasty::create!(TimeEntry {
+                    member_id: member.id,
                     project_id: project.id,
                     work_date,
                     minutes,
@@ -91,8 +109,8 @@ impl TimeEntry {
                 .await?;
             }
             Some(id) => {
-                let Some(mut entry) = TimeEntry::filter_by_id(id).first().exec(&mut db).await?
-                else {
+                let entry = TimeEntry::filter_by_id(id).first().exec(&mut db).await?;
+                let Some(mut entry) = entry.filter(|entry| entry.member_id == member.id) else {
                     return Ok(Err("修正する工数が見つかりません。".to_owned()));
                 };
                 entry
