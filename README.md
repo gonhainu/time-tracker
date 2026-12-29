@@ -6,6 +6,7 @@ A [Topcoat](https://github.com/tokio-rs/topcoat) application that records each p
 - `/products`: the products that projects belong to.
 - `/projects`: projects with their product, whether their cost is capitalized as an asset, and their total time.
 - `/time`: record, edit, and delete your own time per project, or other people's if you can enter time for them. An entry shows who entered it when that is not the person it belongs to.
+- `/export`: download everyone's time in a period as CSV, either one row per entry or one total per person to compare with attendance records kept elsewhere. Only for people who can enter time for others.
 
 There is no sign-in yet. You pick the current user on `/time`, and anyone can pick anyone or change who can enter time for others. Authentication belongs in [`current_user.rs`](src/features/current_user.rs).
 

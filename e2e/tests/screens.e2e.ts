@@ -63,6 +63,33 @@ const shots: Shot[] = [
     path: '/members',
     prepare: (screen) => screen.getByRole('cell', '佐藤').waitFor(),
   },
+  {
+    file: 'export-not-permitted',
+    title: 'CSV出力(権限なし)',
+    path: '/time',
+    prepare: async (screen) => {
+      await choose(screen, '佐藤');
+      await screen.getByRole('link', 'CSV出力').tap();
+      await screen.getByText('CSVを出力する権限がありません。').waitFor();
+    },
+  },
+  {
+    file: 'export',
+    title: 'CSV出力',
+    path: '/time',
+    prepare: async (screen) => {
+      await choose(screen, '田中');
+      await screen.getByRole('link', 'CSV出力').tap();
+      await screen.getByLabel('開始日').fill('2026-12-01');
+      await screen.getByLabel('終了日').fill('2026-12-31');
+    },
+  },
+  {
+    file: 'export-error',
+    title: 'CSV出力(期間の誤り)',
+    path: '/export?from=2026-12-31&to=2026-12-01',
+    prepare: (screen) => screen.getByRole('alert').waitFor(),
+  },
 ];
 
 async function choose(screen: Screen, name: string) {

@@ -1,3 +1,4 @@
+mod export;
 mod members;
 mod products;
 mod projects;
@@ -117,6 +118,15 @@ async fn home(cx: &Cx) -> Result<impl View> {
                         >
                             "メンバー"
                         </a>
+                        <a
+                            class=(button_variants(
+                                ButtonVariant::Outline,
+                                ButtonSize::Md,
+                            ))
+                            href=(href!(export::page))
+                        >
+                            "CSV出力"
+                        </a>
                     </div>
                 )
             )
@@ -124,7 +134,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// Links between the time, project, product, and member pages, marking the current one.
+/// Links between the time, project, product, member, and export pages, marking the current one.
 #[component]
 async fn site_nav(cx: &Cx) -> Result<impl View> {
     let current = uri(cx).path();
@@ -133,6 +143,7 @@ async fn site_nav(cx: &Cx) -> Result<impl View> {
         (href!(projects::page).resolve(cx), "プロジェクト"),
         (href!(products::page).resolve(cx), "プロダクト"),
         (href!(members::page).resolve(cx), "メンバー"),
+        (href!(export::page).resolve(cx), "CSV出力"),
     ];
     Ok(view! {
         <nav class="mb-10 border-b border-border" aria-label="メインメニュー">
