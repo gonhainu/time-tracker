@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { htmlReporter } from '@e2e-dev/html-reporter';
 import { web } from '@e2e-dev/web';
 import { defineConfig } from 'e2e';
 import { database } from './services/database.ts';
@@ -8,6 +9,8 @@ const app = fileURLToPath(new URL('../target/debug/time-tracker', import.meta.ur
 
 export default defineConfig({
   tests: 'tests/**/*.e2e.ts',
+  // One file that holds its screenshots, so it can be shared by itself.
+  reporters: ['list', htmlReporter({ media: 'embed' })],
   services: { database },
   // Every test empties the one database, so tests cannot run in parallel.
   workers: 1,
