@@ -1,5 +1,6 @@
 [tools]
 node = "26"
+pnpm = "12.31.0"
 rust = "stable"
 
 [env]
@@ -28,4 +29,4 @@ run = "docker compose exec postgres psql -U time_tracker -d time_tracker"
 
 [tasks.e2e]
 description = "Build the application and run the E2E tests"
-run = ["topcoat asset bundle", "npm --prefix e2e ci", "npm --prefix e2e run test:e2e"]
+run = ["topcoat asset bundle", "pnpm --dir e2e install --frozen-lockfile", "pnpm --dir e2e run test:e2e"]

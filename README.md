@@ -82,7 +82,7 @@ To rerun one test without rebuilding, name its file and line:
 
 ```sh
 cd e2e
-mise exec -- npx e2e run tests/todos.e2e.ts:62
+mise exec -- pnpm exec e2e run tests/todos.e2e.ts:62
 ```
 
 [`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact.

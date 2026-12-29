@@ -25,6 +25,7 @@ updates:
       toasty:
         patterns: ["toasty*"]
 
+  # Covers pnpm.
   - package-ecosystem: npm
     directory: /e2e
     schedule:
