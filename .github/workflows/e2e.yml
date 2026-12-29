@@ -60,9 +60,11 @@ jobs:
       # Also keeps the installed Topcoat CLI.
       - uses: Swatinem/rust-cache@v2.9.3
 
-      # Keep this version in line with `topcoat` in Cargo.toml.
+      # The same version as the topcoat crate in Cargo.lock.
       - name: Install the Topcoat CLI
-        run: cargo install topcoat-cli --version 0.12.1 --locked
+        run: |
+          id=$(cargo pkgid --locked topcoat)
+          cargo install topcoat-cli --version "${id##*[#@]}" --locked
 
       - name: Build the application and its assets
         run: topcoat asset bundle
