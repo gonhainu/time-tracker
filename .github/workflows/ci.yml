@@ -55,13 +55,13 @@ jobs:
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test
-        run: cargo test --locked
-
       - name: Wait for PostgreSQL
         run: |
           timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
             { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
+
+      - name: Test
+        run: cargo test --locked
 
       - name: Apply migrations to an empty database
         run: cargo run --locked -- toasty migration apply
