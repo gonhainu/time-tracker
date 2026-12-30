@@ -1,5 +1,6 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import type { Browser } from '@e2e-dev/web';
 import type { App, Screen } from 'e2e';
 import { logIn, test } from './fixtures.ts';
 
@@ -14,6 +15,8 @@ type Shot = {
   path: string;
   /** Who opens it. The user of the screen before unless given. */
   user?: string;
+  /** The width of the window, for a screen that changes when it is narrow. */
+  width?: number;
   /** Brings the screen into the state to show, and waits for it. */
   prepare: (screen: Screen) => Promise<void>;
 };
@@ -31,16 +34,59 @@ const shots: Shot[] = [
   {
     file: 'time',
     title: '工数入力',
-    path: '/time',
+    path: '/time?date=2026-12-02',
     user: '佐藤',
+    prepare: (screen) => screen.getByText('代理入力: 田中').waitFor(),
+  },
+  {
+    file: 'time-error',
+    title: '工数入力(誤りがあるとき)',
+    path: '/time?date=2026-12-02',
     prepare: async (screen) => {
-      await screen.getByRole('cell', '1:30').waitFor();
+      await screen.getByLabel('時間').nth(1).fill('1,5');
+      await screen.getByRole('button', '保存').tap();
+      await screen.getByText(/どの行も保存していません。$/).waitFor();
     },
+  },
+  {
+    file: 'time-search',
+    title: '工数入力(行を追加)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByLabel('行を追加').fill('システム');
+      await screen.getByRole('option', /移行$/).waitFor();
+    },
+  },
+  {
+    file: 'time-leave',
+    title: '工数入力(保存せずに移るとき)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByLabel('時間').nth(1).fill('1:30');
+      await screen.getByRole('link', '次の月').tap();
+      await screen.getByRole('dialog').waitFor();
+    },
+  },
+  {
+    file: 'time-delete',
+    title: '工数入力(削除の確認)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByRole('button', '削除').tap();
+      await screen.getByRole('dialog').waitFor();
+    },
+  },
+  {
+    file: 'time-narrow',
+    title: '工数入力(狭い画面)',
+    path: '/time?date=2026-12-02',
+    width: 390,
+    prepare: (screen) => screen.getByText('代理入力: 田中').waitFor(),
   },
   {
     file: 'time-proxy',
     title: '工数入力(代理入力)',
-    path: '/time',
+    path: '/time?date=2026-12-02',
     user: '田中',
     prepare: async (screen) => {
       await screen.getByLabel('対象者').selectOption('佐藤');
@@ -67,7 +113,12 @@ const shots: Shot[] = [
   },
 ];
 
-async function capture(app: App, screen: Screen, { file, path, user, prepare }: Shot) {
+async function capture(
+  { app, browser, screen }: { app: App; browser: Browser; screen: Screen },
+  { file, path, user, width = 1280, prepare }: Shot,
+) {
+  // Tall enough that no screen is cut off with this data.
+  await browser.setViewport({ width, height: 1100 });
   if (user) {
     await logIn(app, screen, user);
   }
@@ -102,15 +153,22 @@ test('captures every screen', async ({ app, browser, screen, seed }) => {
         minutes: 45,
         note: '送付',
       },
+      {
+        member: '佐藤',
+        product: '給与システム',
+        project: '移行',
+        date: '2026-12-03',
+        minutes: 480,
+      },
     ],
   });
   await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
-  // Tall enough that no screen is cut off with this data.
-  await browser.setViewport({ width: 1280, height: 1100 });
 
+  // Some shots leave unsaved input behind, which the browser asks about.
+  await browser.onDialog('accept');
   for (const shot of shots) {
-    await capture(app, screen, shot);
+    await capture({ app, browser, screen }, shot);
   }
 
   // Written last, so an incomplete set is never published.

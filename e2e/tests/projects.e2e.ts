@@ -84,10 +84,12 @@ test.describe('projects', () => {
     await cell('月次締め').waitFor();
 
     await app.open('/time');
-    await screen.getByLabel('プロジェクト').selectOption('会計システム / 月次締め');
+    // Nothing was recorded before, so the first row asks for the project.
+    await screen.getByLabel('プロジェクトを番号か名前で検索').fill('月次');
+    await screen.getByRole('option', /会計システム \/ 月次締め$/).tap();
     await screen.getByLabel('時間').fill('1:30');
-    await screen.getByRole('button', '記録').tap();
-    await cell('1:30').waitFor();
+    await screen.getByRole('button', '保存').tap();
+    await screen.getByText('保存しました。').waitFor();
     await app.open('/projects');
 
     await expect(screen.getByRole('cell')).toHaveText([

@@ -3,6 +3,7 @@
 
 pub mod current_user;
 pub mod member;
+pub mod month;
 pub mod product;
 pub mod project;
 pub mod time_entry;
