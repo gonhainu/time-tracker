@@ -229,11 +229,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deliberate_failure_to_check_the_report() {
-        assert_eq!(parse_minutes("1:30"), Ok(91));
-    }
-
-    #[test]
     fn times_parse_as_clock_or_decimal_hours() {
         assert_eq!(parse_minutes("1:30"), Ok(90));
         assert_eq!(parse_minutes("0:05"), Ok(5));
