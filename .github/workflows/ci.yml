@@ -182,9 +182,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh extension install github/gh-pr-artifact --pin v0.5.1
-          # There is no report when an earlier step, such as Clippy, failed.
+          # There is no report when an earlier step, such as Clippy, or the script itself failed.
           if [ -z "$REPORT" ]; then
-            REPORT="$(printf '# Rustのテスト\n\n❌ 前の手順が失敗したため、テストを実行していない。')"
+            REPORT="$(printf '# Rustのテスト\n\n❌ テストの前の手順か、レポートの作成が失敗した。原因は実行ログにある。')"
           fi
           printf '%s\n\n[実行ログ](%s)\n' "$REPORT" "$RUN_URL" |
             gh pr-artifact publish "$PULL_REQUEST" --name Rustテストレポート --body-file - --commit "$HEAD_SHA"
