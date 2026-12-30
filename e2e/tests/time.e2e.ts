@@ -17,6 +17,11 @@ const save = (screen: Screen) => screen.getByRole('button', '保存');
 
 const entry = { member: '佐藤', product, project: closing, date: '2026-12-01', minutes: 60 };
 
+/** The offer in the place of a deleted entry. */
+const undo = (screen: Screen) => screen.getByRole('button', '元に戻す');
+
+const firstDay = (screen: Screen) => calendar(screen).getByRole('link', /^12月1日\(火\)/);
+
 test.describe('time sheet', () => {
   test.beforeEach(async ({ seed }) => {
     await seed({
@@ -219,32 +224,78 @@ test.describe('time sheet', () => {
       await app.open('/time?date=2026-12-01');
     });
 
-    test('deletes an entry after asking', async ({ screen, services }) => {
+    test('deletes an entry at once', async ({ screen, services }) => {
       await rowsOf(screen, billing).getByRole('button', '削除').tap();
-      await screen.getByRole('dialog').getByRole('button', '削除する').tap();
-      await screen.getByText('削除しました。').waitFor();
+      await undo(screen).waitFor();
 
+      await expect(undo(screen)).toBeFocused();
       await expect(calendar(screen).getByRole('row').filter({ hasText: billing })).toHaveCount(0);
       expect(await services.database.query('SELECT note FROM time_entries')).toEqual([
         { note: '照合' },
       ]);
     });
 
-    test('keeps an entry when the question is declined', async ({ screen, services }) => {
+    test('restores a deleted entry', async ({ screen, services }) => {
       await rowsOf(screen, billing).getByRole('button', '削除').tap();
-      await screen.getByRole('dialog').getByRole('button', 'やめる').tap();
+      await undo(screen).tap();
+      await screen.getByText('元に戻しました。').waitFor();
 
-      await expect(screen.getByRole('dialog')).not.toBeVisible();
-      expect(await services.database.query('SELECT note FROM time_entries')).toHaveLength(2);
+      await expect(undo(screen)).toHaveCount(0);
+      await expect(rowsOf(screen, billing).getByLabel('時間')).toHaveValue('1:30');
+      await expect(rowsOf(screen, billing).getByRole('button', '削除')).toBeVisible();
+      expect(
+        await services.database.query('SELECT minutes, note FROM time_entries ORDER BY id'),
+      ).toEqual([
+        { minutes: '60', note: '照合' },
+        { minutes: '90', note: '送付' },
+      ]);
     });
 
-    test('keeps unsaved rows when another is deleted', async ({ screen }) => {
+    test('still offers to restore an entry after saving', async ({ screen }) => {
+      await rowsOf(screen, billing).getByRole('button', '削除').tap();
+      await undo(screen).waitFor();
+      await rowsOf(screen, closing).getByLabel('時間').fill('3');
+      await save(screen).tap();
+      await screen.getByText('保存しました。').waitFor();
+
+      await expect(undo(screen)).toBeVisible();
+    });
+
+    test('keeps unsaved rows when another is deleted and restored', async ({ screen }) => {
       await rowsOf(screen, closing).getByLabel('時間').fill('3');
       await rowsOf(screen, billing).getByRole('button', '削除').tap();
-      await screen.getByRole('dialog').getByRole('button', '削除する').tap();
-      await screen.getByText('削除しました。').waitFor();
+      await undo(screen).tap();
+      await screen.getByText('元に戻しました。').waitFor();
 
       await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('3');
+    });
+
+    test('does not delete what someone else changed', async ({ screen, services }) => {
+      const { query } = services.database;
+      await query("UPDATE time_entries SET minutes = 75 WHERE note = '送付'");
+      await rowsOf(screen, billing).getByRole('button', '削除').tap();
+
+      await expect(screen.getByText(/いまの値は 1:15「送付」 です。/)).toBeVisible();
+      expect(await query('SELECT minutes FROM time_entries ORDER BY id')).toEqual([
+        { minutes: '60' },
+        { minutes: '75' },
+      ]);
+    });
+
+    test('takes back all changes', async ({ screen, services }) => {
+      const revert = screen.getByRole('button', '変更を取り消す');
+      await rowsOf(screen, billing).getByRole('button', '＋行').tap();
+      await rowsOf(screen, billing).nth(1).getByLabel('時間').fill('0:30');
+      await rowsOf(screen, closing).getByLabel('時間').fill('3');
+      await rowsOf(screen, closing).getByLabel('メモ').fill('書きかけ');
+      await revert.tap();
+      await screen.getByText('変更を取り消しました。').waitFor();
+
+      await expect(revert).toBeHidden();
+      await expect(rowsOf(screen, billing)).toHaveCount(1);
+      await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('1:00');
+      await expect(rowsOf(screen, closing).getByLabel('メモ')).toHaveValue('照合');
+      expect(await services.database.query('SELECT id FROM time_entries')).toHaveLength(2);
     });
 
     test('saves only the changed row', async ({ screen, services }) => {
@@ -330,42 +381,85 @@ test.describe('time sheet', () => {
     });
   });
 
-  test.describe('leaving with unsaved changes', () => {
+  test.describe('leaving with changes', () => {
+    const minutes = 'SELECT minutes FROM time_entries ORDER BY id';
+
     test.beforeEach(async ({ app, screen, seed }) => {
       await seed({ entries: [entry] });
       await logIn(app, screen, '佐藤');
       await app.open('/time?date=2026-12-03');
       await rowsOf(screen, closing).getByLabel('時間').fill('2');
-      await calendar(screen)
-        .getByRole('link', /^12月1日\(火\)/)
-        .tap();
-      await screen.getByRole('dialog').waitFor();
     });
 
-    const minutes = 'SELECT minutes FROM time_entries ORDER BY id';
-
-    test('saves them first', async ({ browser, screen, services }) => {
-      await screen.getByRole('button', '保存して移る').tap();
+    test('saves them for another day', async ({ browser, screen, services }) => {
+      await firstDay(screen).tap();
 
       await expect(browser).toHaveURL('/time?date=2026-12-01');
+      await expect(screen.getByText('12月3日(木)の変更を保存しました。')).toBeVisible();
       expect(await services.database.query(minutes)).toEqual([
         { minutes: '60' },
         { minutes: '120' },
       ]);
     });
 
-    test('discards them', async ({ browser, screen, services }) => {
-      await screen.getByRole('button', '破棄して移る').tap();
+    test('saves them for another page', async ({ browser, screen, services }) => {
+      await screen.getByRole('link', 'プロダクト').tap();
 
-      await expect(browser).toHaveURL('/time?date=2026-12-01');
+      await expect(browser).toHaveURL('/products');
+      expect(await services.database.query(minutes)).toHaveLength(2);
+    });
+
+    test('saves them once when pressed twice', async ({ browser, services }) => {
+      await browser.evaluate(() => {
+        const [first, second] = ['2026-12-01', '2026-12-02'].map((day) =>
+          document.querySelector<HTMLElement>(`#calendar a[data-day="${day}"]`),
+        );
+        first?.click();
+        second?.click();
+        return null;
+      });
+
+      // The last choice counts.
+      await expect(browser).toHaveURL('/time?date=2026-12-02');
+      expect(await services.database.query(minutes)).toEqual([
+        { minutes: '60' },
+        { minutes: '120' },
+      ]);
+    });
+
+    test('stays if they cannot be saved', async ({ browser, screen, services }) => {
+      await rowsOf(screen, closing).getByLabel('時間').fill('1,5');
+      await firstDay(screen).tap();
+
+      await expect(screen.getByText(/ページは移っていません。/)).toBeVisible();
+      await expect(browser).toHaveURL('/time?date=2026-12-03');
+      await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('1,5');
       expect(await services.database.query(minutes)).toEqual([{ minutes: '60' }]);
     });
 
-    test('stays', async ({ browser, screen }) => {
-      await screen.getByRole('button', '移らない').tap();
+    test('has the browser warn before closing only while there are changes', async ({
+      browser,
+      screen,
+    }) => {
+      const warns = () =>
+        browser.evaluate(
+          () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+        );
 
-      await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('2');
-      await expect(browser).toHaveURL('/time?date=2026-12-03');
+      expect(await warns()).toBe(true);
+      await screen.getByRole('button', '変更を取り消す').tap();
+      expect(await warns()).toBe(false);
+    });
+
+    test('goes on after taking them back', async ({ browser, screen, services }) => {
+      await rowsOf(screen, closing).getByLabel('時間').fill('1,5');
+      await firstDay(screen).tap();
+      await screen.getByText(/ページは移っていません。/).waitFor();
+      await screen.getByRole('button', '変更を取り消す').tap();
+      await firstDay(screen).tap();
+
+      await expect(browser).toHaveURL('/time?date=2026-12-01');
+      expect(await services.database.query(minutes)).toEqual([{ minutes: '60' }]);
     });
   });
 });
@@ -430,6 +524,46 @@ test.describe('time sheet for others', () => {
     await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('2:00');
   });
 
+  test('saves for the member shown before switching to another', async ({
+    app,
+    screen,
+    seed,
+    services,
+  }) => {
+    await seed({ entries: [entry] });
+    await logIn(app, screen, '田中');
+    await app.open('/time?date=2026-12-02');
+    await openForOther(screen);
+    await rowsOf(screen, closing).getByLabel('時間').fill('2');
+    await screen.getByLabel('対象者').selectOption('鈴木');
+    await screen.getByRole('heading', /鈴木の工数$/).waitFor();
+
+    expect(
+      await services.database.query(
+        `SELECT m.name, e.name AS entered_by FROM time_entries t
+         JOIN members m ON m.id = t.member_id JOIN members e ON e.id = t.entered_by_id
+         WHERE t.minutes = 120`,
+      ),
+    ).toEqual([{ name: '佐藤', entered_by: '田中' }]);
+  });
+
+  test('restores a deleted entry of the member', async ({ app, screen, seed, services }) => {
+    await seed({ entries: [entry] });
+    await logIn(app, screen, '田中');
+    await app.open('/time?date=2026-12-01');
+    await openForOther(screen);
+    await rowsOf(screen, closing).getByRole('button', '削除').tap();
+    await screen.getByRole('button', '元に戻す').tap();
+    await screen.getByText('元に戻しました。').waitFor();
+
+    await expect(rowsOf(screen, closing)).toContainText('代理入力: 田中');
+    expect(
+      await services.database.query(
+        'SELECT m.name FROM time_entries t JOIN members m ON m.id = t.member_id',
+      ),
+    ).toEqual([{ name: '佐藤' }]);
+  });
+
   test('stops naming them once the member changes the entry', async ({ app, screen, seed }) => {
     await seed({ entries: [{ ...entry, enteredBy: '田中' }] });
     await logIn(app, screen, '佐藤');
@@ -463,9 +597,35 @@ test.describe('time sheet for others', () => {
       ]);
     });
 
+    test('stays when moving on cannot save', async ({ browser, screen }) => {
+      await rowsOf(screen, closing).getByLabel('時間').fill('3');
+      await screen.getByLabel('対象者').selectOption('鈴木');
+
+      await expect(screen.getByRole('alert')).toContainText(denied);
+      await expect(browser).toHaveURL(/date=2026-12-01/);
+      // The field names the member whose time is still shown.
+      await expect(screen.getByRole('heading', /佐藤の工数$/)).toBeVisible();
+      const shown = await browser.evaluate(
+        () => document.querySelector<HTMLSelectElement>('#member')?.selectedOptions[0]?.text ?? '',
+      );
+      expect(shown).toBe('佐藤');
+    });
+
+    test('cannot restore the time of others', async ({ screen, services }) => {
+      const { query } = services.database;
+      await query('UPDATE members SET can_enter_for_others = true');
+      await rowsOf(screen, closing).getByRole('button', '削除').tap();
+      await screen.getByRole('button', '元に戻す').waitFor();
+      await query('UPDATE members SET can_enter_for_others = false');
+      await screen.getByRole('button', '元に戻す').tap();
+
+      await expect(screen.getByRole('alert')).toHaveText(denied);
+      await expect(screen.getByRole('button', '元に戻す')).toBeVisible();
+      expect(await query('SELECT id FROM time_entries')).toHaveLength(0);
+    });
+
     test('cannot delete the time of others', async ({ screen, services }) => {
       await rowsOf(screen, closing).getByRole('button', '削除').tap();
-      await screen.getByRole('dialog').getByRole('button', '削除する').tap();
 
       await expect(screen.getByRole('alert')).toHaveText(denied);
       expect(await services.database.query('SELECT minutes FROM time_entries')).toHaveLength(1);

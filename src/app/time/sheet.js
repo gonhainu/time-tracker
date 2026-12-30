@@ -1,17 +1,28 @@
-// The behavior of the page for entering time: adding rows, saving, deleting, and guarding
-// changes that are not saved yet. The server renders every row and decides what is valid.
+// The behavior of the page for entering time: adding rows, saving, deleting, and taking either
+// back. It asks no questions: moving on saves the changes, and a deleted entry can be restored.
+// The server renders every row and decides what is valid.
 
 const form = document.querySelector('#sheet');
 const memberSelect = document.querySelector('#member');
+const saveButton = form?.querySelector('[type="submit"]');
 const SCROLL_KEY = 'time-scroll';
+const SAVED_KEY = 'time-saved';
 
-/** Set once the page is on its way out, to not ask about unsaved changes again. */
+/** Set once the page is on its way out with nothing left to save. */
 let leaving = false;
-let busy = false;
+
+let work = Promise.resolve();
+
+/** Runs changes one after another, so that none starts from rows that another one replaces. */
+function inTurn(task) {
+  const result = work.then(task);
+  work = result.catch(() => {});
+  return result;
+}
 
 // Rows
 
-const rows = () => [...document.querySelectorAll('#rows tbody')];
+const rows = () => [...document.querySelectorAll('#rows tbody:not([data-deleted])')];
 const field = (row, name) => row.querySelector(`[name="${name}"]`);
 const fields = (row) => [field(row, 'time'), field(row, 'note')];
 const rowButton = (row, value) => row.querySelector(`button[value="${value}"]`);
@@ -59,11 +70,15 @@ function parseMinutes(text) {
   return total <= 24 * 60 ? total : 0;
 }
 
-function showTotal() {
+/** Shows what follows from the inputs: the day's total, and whether there is a change to undo. */
+function showState() {
   const total = rows().reduce((sum, row) => sum + parseMinutes(field(row, 'time').value), 0);
-  document.querySelector('#day-total').textContent =
-    `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  document.querySelector('#day-total').textContent = formatMinutes(total);
+  document.querySelector('#revert').hidden = !isAnyDirty();
 }
+
+const formatMinutes = (minutes) =>
+  `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 
 // Messages
 
@@ -124,7 +139,7 @@ function acceptConflict(row, { current }) {
     rowButton(row, 'restore').hidden = true;
     rowButton(row, 'remove').hidden = false;
   }
-  showTotal();
+  showState();
 }
 
 /** Changes the saved value of an input, and what it shows unless the user typed something. */
@@ -169,41 +184,42 @@ async function send(url, body, doing) {
   };
 }
 
-/** Shows what is recorded now, without losing the place on the page. */
-async function refresh({ keepRows = false } = {}) {
-  try {
-    const response = await fetch(location.href);
-    if (!response.ok) throw new Error(`status ${response.status}`);
-    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    const scrolled = document.querySelector('#calendar-scroll').scrollLeft;
-    for (const selector of keepRows ? ['#calendar'] : ['#calendar', '#rows']) {
-      document.querySelector(selector).replaceWith(page.querySelector(selector));
-    }
-    document.querySelector('#calendar-scroll').scrollLeft = scrolled;
-  } catch {
-    // The change itself went through. Unsaved rows are worth more than a fresh calendar.
-    if (keepRows) return;
-    leaving = true;
-    location.reload();
+/** Returns the page as the server renders it now. */
+async function currentPage() {
+  const response = await fetch(location.href);
+  if (!response.ok) throw new Error(`status ${response.status}`);
+  return new DOMParser().parseFromString(await response.text(), 'text/html');
+}
+
+/** Replaces the calendar, without losing the place in it. */
+function showCalendar(page) {
+  const scrolled = document.querySelector('#calendar-scroll').scrollLeft;
+  document.querySelector('#calendar').replaceWith(page.querySelector('#calendar'));
+  document.querySelector('#calendar-scroll').scrollLeft = scrolled;
+}
+
+/** Replaces the rows, and keeps the offers to restore a deleted entry about where they were. */
+function showRows(page) {
+  const old = [...document.querySelectorAll('#rows tbody')];
+  const table = page.querySelector('#rows');
+  document.querySelector('#rows').replaceWith(table);
+  for (const [index, row] of old.entries()) {
+    if ('deleted' in row.dataset) table.insertBefore(row, table.tBodies[index] ?? null);
   }
 }
 
 /** Saves the changed rows, and returns whether nothing is left to save. */
 async function save() {
-  if (busy) return false;
   const changed = rows().filter(isDirty);
   rows().forEach(clearProblems);
   showError('');
   say('');
-  if (changed.length === 0) {
-    say('変更はありません。');
-    return true;
-  }
+  if (changed.length === 0) return true;
 
-  busy = true;
   const table = document.querySelector('#rows');
   const typing = table.contains(document.activeElement);
-  // Keeps what is typed from getting lost when the saved rows replace these.
+  // Keeps what is typed from getting lost. It stays so after saving, until the rows are
+  // replaced or the page is left.
   table.inert = true;
   say('保存しています。');
   const { message, problems = [] } = await send(
@@ -218,50 +234,66 @@ async function save() {
     },
     '保存',
   );
-  table.inert = false;
-  busy = false;
+  if (!message && problems.length === 0) return true;
 
-  if (message || problems.length > 0) {
-    say('');
-    const inputs = problems.map(({ row, field: name, message: problem, conflict }) => {
-      if (conflict) acceptConflict(changed[row], conflict);
-      return showProblem(changed[row], name, problem);
-    });
-    const count = new Set(problems.map(({ row }) => row)).size;
-    showError(message ?? `${count}行に誤りがあるため、どの行も保存していません。`);
-    if (inputs.length > 0) inputs[0].focus();
-    else if (typing) form.querySelector('[type="submit"]').focus();
-    return false;
-  }
-  return true;
+  table.inert = false;
+  say('');
+  const inputs = problems.map(({ row, field: name, message: problem, conflict }) => {
+    if (conflict) acceptConflict(changed[row], conflict);
+    return showProblem(changed[row], name, problem);
+  });
+  const count = new Set(problems.map(({ row }) => row)).size;
+  showError(message ?? `${count}行に誤りがあるため、どの行も保存していません。`);
+  if (inputs.length > 0) inputs[0].focus();
+  else if (typing) saveButton.focus();
+  return false;
 }
 
 async function saveAndStay() {
-  if (busy || !(await save())) return;
-  if (!isAnyDirty()) return;
-  const typing = document.querySelector('#rows').contains(document.activeElement);
-  await refresh();
-  if (typing || document.activeElement === document.body) {
-    form.querySelector('[type="submit"]').focus();
+  if (!isAnyDirty()) {
+    say('変更はありません。');
+    return;
   }
-  showTotal();
+  const typing = document.querySelector('#rows').contains(document.activeElement);
+  if (!(await save())) return;
+  try {
+    const page = await currentPage();
+    showCalendar(page);
+    showRows(page);
+  } catch {
+    // The rows are saved, but the page cannot show them.
+    leaving = true;
+    location.reload();
+    return;
+  }
+  if (typing) saveButton.focus();
+  showState();
   say('保存しました。');
 }
 
-async function remove(row) {
-  const { dayLabel } = form.dataset;
-  const { minutes, note } = seenEntry(row);
-  const time = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
-  document.querySelector('#delete-target').textContent =
-    `${dayLabel} ${labelOf(row)} ${time}${note && `「${note}」`}`;
-  if ((await ask(document.querySelector('#delete'))) !== 'delete' || busy) return;
+/** Puts the table back to what was recorded when it was opened or last saved. */
+function revert() {
+  for (const row of rows()) {
+    clearProblems(row);
+    // Only added rows can be removed without deleting an entry.
+    if (!rowButton(row, 'remove').hidden) row.remove();
+    for (const input of fields(row)) input.value = input.defaultValue;
+    rowButton(row, 'restore').hidden = true;
+  }
+  showError('');
+  showState();
+  saveButton.focus();
+  say('変更を取り消しました。');
+}
 
-  busy = true;
+/** Deletes the entry of a row at once, and offers to restore it in the same place. */
+async function remove(row) {
+  if (!row.isConnected) return;
+  const entry = seenEntry(row);
   clearProblems(row);
   showError('');
   say('');
-  const { message, conflict } = await send(form.dataset.delete, { entry: seenEntry(row) }, '削除');
-  busy = false;
+  const { message, conflict } = await send(form.dataset.delete, { entry }, '削除');
   if (conflict) {
     acceptConflict(row, conflict);
     showProblem(row, 'time', message);
@@ -272,44 +304,109 @@ async function remove(row) {
     showError(message);
     return;
   }
-  row.remove();
-  await refresh({ keepRows: isAnyDirty() });
-  showTotal();
-  document.querySelector('#day-heading').focus({ preventScroll: true });
-  say('削除しました。');
+
+  const offer = document.querySelector('#deleted-row').content.cloneNode(true).firstElementChild;
+  const text = `${labelOf(row)} ${formatMinutes(entry.minutes)}${entry.note && `「${entry.note}」`}`;
+  offer.dataset.project = row.dataset.project;
+  offer.dataset.minutes = entry.minutes;
+  offer.dataset.note = entry.note;
+  offer.querySelector('[data-text]').textContent = `${text} を削除しました。`;
+  row.replaceWith(offer);
+  offer.querySelector('button').focus();
+  showState();
+  say('削除しました。「元に戻す」で戻せます。');
+  // An old calendar is no reason to report a failure: the entry is gone.
+  await currentPage().then(showCalendar, () => {});
 }
 
-/** Opens a dialog and returns the value of the pressed button, or `stay` if it was closed. */
-function ask(dialog) {
-  dialog.returnValue = 'stay';
-  dialog.showModal();
-  return new Promise((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true });
-  });
-}
+/** Records a deleted entry again. */
+async function restore(offer) {
+  if (!offer.isConnected) return;
+  const { project, minutes, note } = offer.dataset;
+  const error = offer.querySelector('[data-error]');
+  error.hidden = true;
+  const row = {
+    entry: null,
+    project_id: Number(project),
+    time: formatMinutes(Number(minutes)),
+    note,
+  };
+  const { message, problems = [] } = await send(form.dataset.save, { rows: [row] }, '復元');
+  const problem = message ?? problems[0]?.message;
+  if (problem) {
+    error.textContent = problem;
+    error.hidden = false;
+    return;
+  }
 
-for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.addEventListener('click', ({ target }) => {
-    const button = target.closest('button[value]');
-    if (button) dialog.close(button.value);
-  });
+  const known = new Set(rows().map(({ dataset }) => dataset.entry));
+  try {
+    const page = await currentPage();
+    const restored = [...page.querySelectorAll('#rows tbody')].find(
+      ({ dataset }) =>
+        dataset.entry &&
+        !known.has(dataset.entry) &&
+        dataset.project === project &&
+        dataset.minutes === minutes &&
+        dataset.note === note,
+    );
+    showCalendar(page);
+    if (restored) {
+      offer.replaceWith(restored);
+      field(restored, 'time').focus();
+    } else {
+      offer.remove();
+    }
+    say('元に戻しました。');
+  } catch {
+    // Offering it again would record it twice.
+    offer.remove();
+    showError('元に戻しましたが、表を更新できませんでした。ページを再読み込みしてください。');
+  }
+  showState();
 }
 
 // Leaving
 
-/** Goes to another page, after asking what to do with unsaved changes. */
+let destination;
+
+/** Goes to another page once the changes are saved, or stays if they cannot be. */
 async function leave(url) {
-  if (form && isAnyDirty()) {
-    const answer = await ask(document.querySelector('#leave'));
-    if (answer === 'stay') return false;
-    if (answer === 'save' && !(await save())) return false;
+  // The last choice counts if there are several while saving.
+  const waiting = destination !== undefined;
+  destination = url;
+  if (waiting) return;
+  let saved = false;
+  const canLeave = await inTurn(async () => {
+    if (!form || !isAnyDirty()) return true;
+    saved = await save();
+    return saved;
+  });
+  const target = destination;
+  destination = undefined;
+  if (!canLeave) {
+    const error = document.querySelector('#sheet-error');
+    showError(
+      `${error.textContent}ページは移っていません。「変更を取り消す」を押すと、保存せずに移れます。`,
+    );
+    // The link may be far above. A wrong row already has the focus, with its own message.
+    if (!document.querySelector('#rows [aria-invalid]')) error.scrollIntoView({ block: 'nearest' });
+    // The field names the member whose time is still shown.
+    if (memberSelect) {
+      const shown = [...memberSelect.options].find((option) => option.defaultSelected);
+      memberSelect.value = shown.value;
+    }
+    return;
   }
   leaving = true;
-  if (new URL(url, location.href).pathname === location.pathname) {
+  if (new URL(target, location.href).pathname === location.pathname) {
     sessionStorage.setItem(SCROLL_KEY, String(scrollY));
+    if (saved) {
+      const day = document.querySelector('#day-heading').textContent.trim();
+      sessionStorage.setItem(SAVED_KEY, `${day}の変更を保存しました。`);
+    }
   }
-  location.href = url;
-  return true;
+  location.href = target;
 }
 
 document.addEventListener('click', (event) => {
@@ -325,22 +422,21 @@ document.addEventListener('click', (event) => {
   void leave(link.href);
 });
 
-memberSelect?.addEventListener('change', async () => {
+memberSelect?.addEventListener('change', () => {
   const query = new URLSearchParams(new FormData(memberSelect.form));
-  if (!(await leave(`?${query}`))) {
-    memberSelect.value = [...memberSelect.options].find((option) => option.defaultSelected).value;
-  }
+  void leave(`?${query}`);
 });
 
+// Closing or reloading cannot wait for the server, so only the browser's own warning is left.
 addEventListener('beforeunload', (event) => {
   if (!leaving && form && isAnyDirty()) event.preventDefault();
 });
 
-// The browser's back button can bring back the page as it was before a change.
+// The browser's back button can bring back the page as it was before its changes were saved.
 addEventListener('pageshow', ({ persisted }) => {
   if (!persisted) return;
-  leaving = false;
-  if (!form || !isAnyDirty()) location.reload();
+  leaving = true;
+  location.reload();
 });
 
 // Finding a project
@@ -459,7 +555,8 @@ function searchKey(event) {
 
 /** Moves from a note to the next row, past the buttons of this one. */
 function noteTab(event) {
-  const next = event.target.closest('tbody').nextElementSibling;
+  const all = rows();
+  const next = all[all.indexOf(event.target.closest('tbody')) + 1];
   const input = next
     ? (next.querySelector('[data-choose] input') ?? field(next, 'time'))
     : document.querySelector('#add-row');
@@ -472,12 +569,14 @@ const isSearch = (element) => element.matches('[role="combobox"]');
 
 form?.addEventListener('submit', (event) => {
   event.preventDefault();
-  void saveAndStay();
+  void inTurn(saveAndStay);
 });
+
+document.querySelector('#revert')?.addEventListener('click', () => void inTurn(revert));
 
 form?.addEventListener('input', ({ target }) => {
   say('');
-  if (!isSearch(target)) showTotal();
+  if (!isSearch(target)) showState();
   else if (target.value.trim()) openList(target);
   else closeList(target);
 });
@@ -514,18 +613,20 @@ form?.addEventListener('click', ({ target }) => {
   if (action === 'repeat') {
     addRow({ id: row.dataset.project, label: labelOf(row) }, row);
   } else if (action === 'delete') {
-    void remove(row);
+    void inTurn(() => remove(row));
+  } else if (action === 'undo') {
+    void inTurn(() => restore(row));
   } else if (action === 'remove') {
-    const next = row.nextElementSibling ?? row.previousElementSibling;
+    const all = rows();
+    const next = all[all.indexOf(row) + 1] ?? all[all.indexOf(row) - 1];
     row.remove();
-    showTotal();
-    const input = next?.matches('tbody') ? field(next, 'time') : document.querySelector('#add-row');
-    input.focus();
+    showState();
+    (next ? field(next, 'time') : document.querySelector('#add-row')).focus();
   } else if (action === 'restore') {
     for (const input of fields(row)) input.value = input.defaultValue;
     target.closest('button').hidden = true;
     clearProblems(row);
-    showTotal();
+    showState();
     field(row, 'time').focus();
   }
 });
@@ -547,3 +648,10 @@ if (scrolled !== null) {
   // The next Tab leads to the first row, as after choosing a day by hand.
   document.querySelector('#day-heading').focus({ preventScroll: true });
 }
+
+const saved = sessionStorage.getItem(SAVED_KEY);
+sessionStorage.removeItem(SAVED_KEY);
+if (saved && form) say(saved);
+
+// The browser may have put back what was typed before a reload.
+if (form) showState();

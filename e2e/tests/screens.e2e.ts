@@ -59,21 +59,12 @@ const shots: Shot[] = [
   },
   {
     file: 'time-leave',
-    title: '工数入力(保存せずに移るとき)',
+    title: '工数入力(誤りがあって移れないとき)',
     path: '/time?date=2026-12-02',
     prepare: async (screen) => {
-      await screen.getByLabel('時間').nth(1).fill('1:30');
+      await screen.getByLabel('時間').nth(1).fill('1,5');
       await screen.getByRole('link', '次の月').tap();
-      await screen.getByRole('dialog').waitFor();
-    },
-  },
-  {
-    file: 'time-delete',
-    title: '工数入力(削除の確認)',
-    path: '/time?date=2026-12-02',
-    prepare: async (screen) => {
-      await screen.getByRole('button', '削除').tap();
-      await screen.getByRole('dialog').waitFor();
+      await screen.getByText(/ページは移っていません。/).waitFor();
     },
   },
   {
@@ -183,6 +174,26 @@ const shots: Shot[] = [
     title: 'メンバー',
     path: '/members',
     prepare: (screen) => screen.getByRole('cell', '佐藤').waitFor(),
+  },
+  // The last ones, because they change the data.
+  {
+    file: 'time-deleted',
+    title: '工数入力(削除した後)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByRole('button', '削除').tap();
+      await screen.getByRole('button', '元に戻す').waitFor();
+    },
+  },
+  {
+    file: 'time-deleted-narrow',
+    title: '工数入力(削除した後、狭い画面)',
+    path: '/time?date=2026-12-03',
+    width: 390,
+    prepare: async (screen) => {
+      await screen.getByRole('button', '削除').tap();
+      await screen.getByRole('button', '元に戻す').waitFor();
+    },
   },
 ];
 

@@ -15,7 +15,6 @@ use topcoat::{
 
 use super::{page_shell, projects};
 use crate::components::button::{ButtonSize, ButtonVariant, button, button_variants};
-use crate::components::dialog::{dialog, dialog_actions};
 use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::select::select;
@@ -28,7 +27,7 @@ use crate::features::time_entry::{
     parse_day, today, weekday_label,
 };
 
-/// The behavior of the table: adding rows, saving, deleting, and guarding unsaved changes.
+/// The behavior of the table: adding rows, saving, deleting, and taking either back.
 const SHEET: Asset = asset!("{mod}/sheet.js");
 
 #[query_params]
@@ -181,7 +180,6 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                         data-delete=(href!(delete))
                         data-member=(member_id.to_string())
                         data-day=(shown.day.to_string())
-                        data-day-label=(day_label(shown.day))
                         data-projects=(choices)
                     >
                         <table
@@ -237,7 +235,14 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                     ))
                                 </strong>
                             </p>
-                            button(attrs: attributes! { type="submit" }, "保存")
+                            <div class="flex flex-wrap gap-3">
+                                button(attrs: attributes! { type="submit" }, "保存")
+                                button(
+                                    variant: ButtonVariant::Outline,
+                                    attrs: attributes! { id="revert" type="button" hidden="" },
+                                    "変更を取り消す"
+                                )
+                            </div>
                             <p id="saved" role="status"></p>
                         </div>
                         <p
@@ -256,47 +261,33 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                 aria-selected:outline aria-selected:outline-foreground"
                         ></li>
                     </template>
-                    dialog(
-                        id: "leave",
-                        title: "保存していない変更があります",
-                        <p>
-                            "移る前に、変更を保存するか破棄するかを選んでください。"
-                        </p>
-                        dialog_actions(
-                            button(
-                                attrs: attributes! { type="button" value="save" },
-                                "保存して移る"
-                            )
-                            button(
-                                variant: ButtonVariant::Outline,
-                                attrs: attributes! { type="button" value="discard" },
-                                "破棄して移る"
-                            )
-                            button(
-                                variant: ButtonVariant::Ghost,
-                                attrs: attributes! { type="button" value="stay" },
-                                "移らない"
-                            )
-                        )
-                    )
-                    dialog(
-                        id: "delete",
-                        title: "この記録を削除しますか",
-                        <p id="delete-target"></p>
-                        <p>"削除すると元に戻せません。"</p>
-                        dialog_actions(
-                            button(
-                                variant: ButtonVariant::Destructive,
-                                attrs: attributes! { type="button" value="delete" },
-                                "削除する"
-                            )
-                            button(
-                                variant: ButtonVariant::Outline,
-                                attrs: attributes! { type="button" value="stay" },
-                                "やめる"
-                            )
-                        )
-                    )
+                    // Takes the place of a deleted entry's row, until the page is left.
+                    <template id="deleted-row">
+                        <tbody
+                            class="border-b border-border max-sm:block"
+                            data-deleted=""
+                        >
+                            <tr class="max-sm:block">
+                                <td colspan="4" class="p-3 max-sm:block max-sm:px-1">
+                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        <p class="wrap-anywhere" data-text=""></p>
+                                        button(
+                                            variant: ButtonVariant::Outline,
+                                            size: ButtonSize::Sm,
+                                            attrs: attributes! { type="button" value="undo" },
+                                            "元に戻す"
+                                        )
+                                    </div>
+                                    <p
+                                        class="error-text mt-2"
+                                        role="alert"
+                                        data-error=""
+                                        hidden=""
+                                    ></p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </template>
                 }
                 <script type="module" src=(SHEET)></script>
             </section>
