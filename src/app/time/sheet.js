@@ -1,5 +1,6 @@
 // The behavior of the page for entering time: adding rows, saving, deleting, and taking either
-// back. It asks no questions: moving on saves the changes, and a deleted entry can be restored.
+// back. It asks little: choosing another day or person saves the changes, and a deleted entry can
+// be restored. Only leaving for another page with unsaved changes asks whether to lose them.
 // The server renders every row and decides what is valid.
 
 const form = document.querySelector('#sheet');
@@ -370,21 +371,45 @@ async function restore(offer) {
 
 let destination;
 
-/** Goes to another page once the changes are saved, or stays if they cannot be. */
+/** Whether a URL is of this page, for any day and person. */
+const isSheet = (url) => new URL(url, location.href).pathname === location.pathname;
+
+/** Asks whether to leave without saving. Closing the dialog in any other way means no. */
+function confirmLoss() {
+  const dialog = document.querySelector('#leave');
+  dialog.returnValue = 'stay';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'leave'), { once: true });
+  });
+}
+
+document.querySelector('#leave')?.addEventListener('click', ({ target, currentTarget }) => {
+  const button = target.closest('button');
+  if (button) currentTarget.close(button.value);
+});
+
+/**
+ * Goes to another day or person once the changes are saved, or stays if they cannot be. Another
+ * page is no reason to save them, so that asks whether to lose them.
+ */
 async function leave(url) {
   // The last choice counts if there are several while saving.
   const waiting = destination !== undefined;
   destination = url;
   if (waiting) return;
   let saved = false;
+  let failed = false;
   const canLeave = await inTurn(async () => {
     if (!form || !isAnyDirty()) return true;
+    if (!isSheet(destination)) return confirmLoss();
     saved = await save();
+    failed = !saved;
     return saved;
   });
   const target = destination;
   destination = undefined;
-  if (!canLeave) {
+  if (failed) {
     const error = document.querySelector('#sheet-error');
     showError(
       `${error.textContent}ページは移っていません。「変更を取り消す」を押すと、保存せずに移れます。`,
@@ -396,10 +421,10 @@ async function leave(url) {
       const shown = [...memberSelect.options].find((option) => option.defaultSelected);
       memberSelect.value = shown.value;
     }
-    return;
   }
+  if (!canLeave) return;
   leaving = true;
-  if (new URL(target, location.href).pathname === location.pathname) {
+  if (isSheet(target)) {
     sessionStorage.setItem(SCROLL_KEY, String(scrollY));
     if (saved) {
       const day = document.querySelector('#day-heading').textContent.trim();
@@ -427,7 +452,7 @@ memberSelect?.addEventListener('change', () => {
   void leave(`?${query}`);
 });
 
-// Closing or reloading cannot wait for the server, so only the browser's own warning is left.
+// Closing and reloading leave no time to ask, so the browser's own warning has to do.
 addEventListener('beforeunload', (event) => {
   if (!leaving && form && isAnyDirty()) event.preventDefault();
 });

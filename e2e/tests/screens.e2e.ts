@@ -58,13 +58,23 @@ const shots: Shot[] = [
     },
   },
   {
-    file: 'time-leave',
+    file: 'time-unmoved',
     title: '工数入力(誤りがあって移れないとき)',
     path: '/time?date=2026-12-02',
     prepare: async (screen) => {
       await screen.getByLabel('時間').nth(1).fill('1,5');
       await screen.getByRole('link', '次の月').tap();
       await screen.getByText(/ページは移っていません。/).waitFor();
+    },
+  },
+  {
+    file: 'time-leave',
+    title: '工数入力(保存せずに別のページへ移るとき)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByLabel('時間').nth(1).fill('1:30');
+      await screen.getByRole('link', 'プロダクト').tap();
+      await screen.getByRole('dialog').waitFor();
     },
   },
   {

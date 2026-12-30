@@ -402,11 +402,35 @@ test.describe('time sheet', () => {
       ]);
     });
 
-    test('saves them for another page', async ({ browser, screen, services }) => {
+    test('loses them for another page after asking', async ({ browser, screen, services }) => {
+      await screen.getByRole('link', 'プロダクト').tap();
+      // The browser's own warning would fail this step.
+      await screen.getByRole('dialog').getByRole('button', '移る').tap();
+
+      await expect(browser).toHaveURL('/products');
+      expect(await services.database.query(minutes)).toEqual([{ minutes: '60' }]);
+    });
+
+    test('keeps them when staying', async ({ browser, screen, services }) => {
+      await screen.getByRole('link', '切り替える').tap();
+      await screen.getByRole('dialog').getByRole('button', '移らない').tap();
+
+      await expect(screen.getByRole('dialog')).toHaveCount(0);
+      await expect(browser).toHaveURL('/time?date=2026-12-03');
+      await expect(rowsOf(screen, closing).getByLabel('時間')).toHaveValue('2');
+      expect(await services.database.query(minutes)).toEqual([{ minutes: '60' }]);
+
+      // It can still be left in either way.
+      await firstDay(screen).tap();
+      await expect(browser).toHaveURL('/time?date=2026-12-01');
+      expect(await services.database.query(minutes)).toHaveLength(2);
+    });
+
+    test('goes to another page without asking if nothing changed', async ({ browser, screen }) => {
+      await screen.getByRole('button', '変更を取り消す').tap();
       await screen.getByRole('link', 'プロダクト').tap();
 
       await expect(browser).toHaveURL('/products');
-      expect(await services.database.query(minutes)).toHaveLength(2);
     });
 
     test('saves them once when pressed twice', async ({ browser, services }) => {

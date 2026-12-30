@@ -15,6 +15,7 @@ use topcoat::{
 
 use super::{page_shell, projects};
 use crate::components::button::{ButtonSize, ButtonVariant, button, button_variants};
+use crate::components::dialog::{dialog, dialog_actions};
 use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::select::select;
@@ -261,6 +262,22 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                 aria-selected:outline aria-selected:outline-foreground"
                         ></li>
                     </template>
+                    dialog(
+                        id: "leave",
+                        title: "保存せずに移りますか",
+                        <p>"保存していない変更は失われます。"</p>
+                        dialog_actions(
+                            button(
+                                attrs: attributes! { type="button" value="leave" },
+                                "移る"
+                            )
+                            button(
+                                variant: ButtonVariant::Outline,
+                                attrs: attributes! { type="button" value="stay" },
+                                "移らない"
+                            )
+                        )
+                    )
                     // Takes the place of a deleted entry's row, until the page is left.
                     <template id="deleted-row">
                         <tbody
