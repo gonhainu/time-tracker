@@ -3431,6 +3431,8 @@ dependencies = [
  "toasty-cli",
  "tokio",
  "topcoat",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

@@ -53,6 +53,16 @@ mise exec -- topcoat dev
 
 Then open <http://127.0.0.1:3000>.
 
+### Logs
+
+The application logs to standard output, with one line per request: its method, route, status, and duration. `RUST_LOG` in `.env` sets what is shown, in the [syntax of `tracing-subscriber`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), and defaults to `info`. To also see the SQL that each request runs:
+
+```sh
+RUST_LOG=info,toasty::query=debug
+```
+
+Requests for assets that succeed are logged at `debug`. The logs leave out the values passed to SQL, such as names and notes. The `toasty migration` commands do not log.
+
 ### Several worktrees at once
 
 Each linked [git worktree](https://git-scm.com/docs/git-worktree) gets a PostgreSQL container, data, and ports of its own, so several can run side by side. In a new worktree, skip `cp .env.example .env` and start with:
@@ -127,6 +137,7 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
+| `src/telemetry.rs` | Logging, including the line for every request. |
 | `.claude/skills/` | Instructions that Claude Code loads only for the work they cover, such as designing screens. Some come from [the tools themselves](#agent-skills). |
 | `scripts/worktree-db.sh` | Gives each git worktree its own PostgreSQL. The `db:*` mise tasks call it. |
 | `toasty/` | The database migrations. Commit them with your code. |

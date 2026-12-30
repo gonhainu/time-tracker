@@ -21,6 +21,7 @@ use crate::components::{
     button::{ButtonSize, ButtonVariant, button_variants},
     card::{card, card_content, card_description, card_header, card_title},
 };
+use crate::telemetry::RequestLogLayer;
 
 /// Stylesheets for the weights of Noto Sans JP, from Fontsource.
 ///
@@ -42,8 +43,11 @@ pub fn router() -> RouterBuilder {
         .assets(AssetBundle::load().unwrap())
         // Holds the current user.
         .layer(CookieLayer::new())
-        // Lets the browser runtime rerun pages; register it after other layers.
+        // Lets the browser runtime rerun pages; register it after the layers above.
         .layer(RuntimeLayer::new())
+        // Logs every request. The layer registered last runs first, so this one also covers
+        // the requests that the runtime layer answers itself.
+        .layer(RequestLogLayer)
 }
 
 #[layout]
