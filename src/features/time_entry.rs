@@ -19,6 +19,8 @@ const MAX_MINUTES: i64 = 24 * 60;
 /// The message for someone who cannot enter time for a member.
 const NOT_PERMITTED: &str = "この人の工数を入力する権限がありません。";
 
+const BAD_DAY: &str = "日付が正しくありません。";
+
 const NO_PROJECT: &str = "プロジェクトを選んでください。";
 
 /// How many of the projects that a member last recorded time against are offered.
@@ -59,20 +61,27 @@ pub struct TimeEntry {
     /// When the entry was first recorded, to tell same-day entries from later ones.
     #[auto]
     pub created_at: Timestamp,
+
+    /// What the browser named the row that made the entry. If no answer arrives and the browser
+    /// sends the row again, this finds the entry instead of recording it twice.
+    #[unique]
+    pub request_key: Option<String>,
 }
 
 /// A row of a day's table, as the browser sends it.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RowInput {
-    /// The entry that the row was opened with, or `None` for a new one.
+    /// The entry that the row stands for, or `None` for a new one.
     pub entry: Option<SeenEntry>,
+    /// A random name for a new entry, the same each time the row is sent.
+    pub key: Option<String>,
     /// The project of a new entry. An existing one keeps its project.
     pub project_id: Option<u64>,
     pub time: String,
     pub note: String,
 }
 
-/// An entry as it was when the table was opened, to notice that someone else changed it since.
+/// An entry as the browser last knew it, to notice that someone else changed it since.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SeenEntry {
     pub id: u64,
@@ -80,25 +89,25 @@ pub struct SeenEntry {
     pub note: String,
 }
 
-/// Why a day's table was not saved. Nothing in it was.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Rejection {
-    /// A message for the user about the whole table.
-    Table(String),
-    /// What is wrong with each unusable row.
-    Rows(Vec<RowProblem>),
-}
-
-/// What is wrong with a row.
+/// Why a row was not recorded or an entry not deleted.
 #[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct RowProblem {
-    /// The position of the row in the input.
-    pub row: usize,
-    pub field: RowField,
+pub struct Problem {
+    /// The field to correct, if one is to blame.
+    pub field: Option<RowField>,
     /// A message for the user.
     pub message: String,
     /// Set if someone else changed or deleted the entry in the meantime.
     pub conflict: Option<Conflict>,
+}
+
+impl Problem {
+    fn new(field: Option<RowField>, message: &str) -> Self {
+        Self {
+            field,
+            message: message.to_owned(),
+            conflict: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -117,90 +126,37 @@ pub struct Conflict {
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct CurrentEntry {
+    pub id: u64,
     pub minutes: i64,
     pub time: String,
     pub note: String,
+    /// Who last saved it, if that is not the person it belongs to.
+    pub entered_by: Option<String>,
 }
 
-/// A change to one entry that a row asks for.
+/// Where a row goes: into a new entry of a project, or over the entry that it stands for.
 #[derive(Debug, PartialEq, Eq)]
-enum Change {
-    Create {
-        row: usize,
-        project_id: u64,
-        minutes: i64,
-        note: String,
-    },
-    Update {
-        row: usize,
-        seen: SeenEntry,
-        minutes: i64,
-        note: String,
-    },
+enum Target {
+    New { project_id: u64 },
+    Existing(SeenEntry),
 }
 
-/// Works out what to save. Rows that are empty or unchanged need nothing.
-fn changes(rows: &[RowInput]) -> std::result::Result<Vec<Change>, Vec<RowProblem>> {
-    let mut changes = Vec::new();
-    let mut problems = Vec::new();
-    for (row, input) in rows.iter().enumerate() {
-        let mut problem = |field, message: String| {
-            problems.push(RowProblem {
-                row,
-                field,
-                message,
-                conflict: None,
-            });
-        };
-        let time = input.time.trim();
-        let note = input.note.trim();
-        if input.entry.is_none() && time.is_empty() && note.is_empty() {
-            continue;
-        }
-
-        let minutes = if !time.is_empty() {
-            parse_minutes(time)
-        } else if input.entry.is_some() {
-            Err("時間を空にしても記録は消えません。消すときは「削除」を押してください。".to_owned())
-        } else {
-            Err("時間を入力してください。".to_owned())
-        };
-        if input.entry.is_none() && input.project_id.is_none() {
-            problem(RowField::Project, NO_PROJECT.to_owned());
-        }
-        let minutes = match minutes {
-            Ok(minutes) => minutes,
-            Err(message) => {
-                problem(RowField::Time, message);
-                continue;
-            }
-        };
-
-        match (&input.entry, input.project_id) {
-            (Some(seen), _) => {
-                if seen.minutes != minutes || seen.note.trim() != note {
-                    changes.push(Change::Update {
-                        row,
-                        seen: seen.clone(),
-                        minutes,
-                        note: note.to_owned(),
-                    });
-                }
-            }
-            (None, Some(project_id)) => changes.push(Change::Create {
-                row,
-                project_id,
-                minutes,
-                note: note.to_owned(),
-            }),
-            // Reported above.
-            (None, None) => {}
-        }
-    }
-    if problems.is_empty() {
-        Ok(changes)
+/// Reads a row: where it goes, its minutes, and its note.
+fn read(row: &RowInput) -> std::result::Result<(Target, i64, String), Problem> {
+    let target = match (&row.entry, row.project_id) {
+        (Some(seen), _) => Target::Existing(seen.clone()),
+        (None, Some(project_id)) => Target::New { project_id },
+        (None, None) => return Err(Problem::new(Some(RowField::Project), NO_PROJECT)),
+    };
+    let time = row.time.trim();
+    let minutes = if time.is_empty() && row.entry.is_some() {
+        Err("時間を空にしても記録は消えません。消すときは「削除」を押してください。".to_owned())
     } else {
-        Err(problems)
+        parse_minutes(time)
+    };
+    match minutes {
+        Ok(minutes) => Ok((target, minutes, row.note.trim().to_owned())),
+        Err(message) => Err(Problem::new(Some(RowField::Time), &message)),
     }
 }
 
@@ -255,136 +211,129 @@ impl TimeEntry {
             .collect())
     }
 
-    /// Saves the changed rows of a member's day in one transaction, if `user` can enter time
-    /// for them, and returns how many there were. One unusable row keeps all of them from
-    /// being saved, and so does an entry that someone else changed since it was read.
-    pub async fn save_day(
+    /// Records a row of a member's day, if `user` can enter time for them, and returns the entry
+    /// as it is then. Sending the same row again changes nothing. An entry that someone else
+    /// changed since it was read is left alone.
+    pub async fn record(
         cx: &Cx,
         user: &Member,
         member_id: u64,
         day: &str,
-        rows: &[RowInput],
-    ) -> Result<std::result::Result<usize, Rejection>> {
+        row: &RowInput,
+    ) -> Result<std::result::Result<CurrentEntry, Problem>> {
         if !user.can_enter_for(member_id) {
-            return Ok(Err(Rejection::Table(NOT_PERMITTED.to_owned())));
+            return Ok(Err(Problem::new(None, NOT_PERMITTED)));
         }
         let Some(day) = parse_day(day) else {
-            return Ok(Err(Rejection::Table("日付が正しくありません。".to_owned())));
+            return Ok(Err(Problem::new(None, BAD_DAY)));
         };
-        let changes = match changes(rows) {
-            Ok(changes) => changes,
-            Err(problems) => return Ok(Err(Rejection::Rows(problems))),
+        let (target, minutes, note) = match read(row) {
+            Ok(row) => row,
+            Err(problem) => return Ok(Err(problem)),
         };
 
         let mut db = db(cx);
         let mut tx = db.transaction().await?;
-        let member = Member::filter_by_id(member_id)
-            .first()
-            .exec(&mut tx)
-            .await?;
-        if member.is_none() {
-            return Ok(Err(Rejection::Table(
-                "対象者が見つかりません。削除された可能性があります。".to_owned(),
+        if !lock_member(&mut tx, member_id).await? {
+            return Ok(Err(Problem::new(
+                None,
+                "対象者が見つかりません。削除された可能性があります。",
             )));
         }
 
-        // Everything is checked before the first write, so all problems are reported at once.
-        let mut problems = Vec::new();
-        for change in &changes {
-            let problem = match change {
-                Change::Create {
-                    row, project_id, ..
-                } => {
-                    let project = Project::filter_by_id(*project_id)
+        let id = match target {
+            Target::Existing(seen) => {
+                let current = lock_entry(&mut tx, member_id, day, seen.id).await?;
+                match current {
+                    // Also when an earlier attempt was recorded but its answer got lost.
+                    Some((current, _)) if current.minutes == minutes && current.note == note => {
+                        return Ok(Ok(current));
+                    }
+                    Some((current, _)) if current.is(&seen) => {}
+                    changed => return Ok(Err(changed_since(changed))),
+                }
+                TimeEntry::filter_by_id(seen.id)
+                    .update()
+                    .entered_by_id(user.id)
+                    .minutes(minutes)
+                    .note(note.clone())
+                    .exec(&mut tx)
+                    .await?;
+                seen.id
+            }
+            Target::New { project_id } => {
+                if let Some(key) = &row.key {
+                    let earlier = TimeEntry::filter_by_request_key(key.clone())
                         .first()
                         .exec(&mut tx)
                         .await?;
-                    project.is_none().then(|| RowProblem {
-                        row: *row,
-                        field: RowField::Project,
-                        message: "このプロジェクトは削除されています。".to_owned(),
-                        conflict: None,
-                    })
+                    let earlier = match earlier {
+                        Some(entry) => lock_entry(&mut tx, member_id, day, entry.id).await?,
+                        None => None,
+                    };
+                    if let Some((current, name)) = earlier {
+                        if current.minutes == minutes && current.note == note {
+                            return Ok(Ok(current));
+                        }
+                        return Ok(Err(changed_since(Some((current, name)))));
+                    }
                 }
-                Change::Update { row, seen, .. } => lock_unchanged(&mut tx, member_id, day, seen)
-                    .await?
-                    .err()
-                    .map(|(message, conflict)| RowProblem {
-                        row: *row,
-                        field: RowField::Time,
-                        message,
-                        conflict: Some(conflict),
-                    }),
-            };
-            problems.extend(problem);
-        }
-        if !problems.is_empty() {
-            return Ok(Err(Rejection::Rows(problems)));
-        }
-
-        let saved = changes.len();
-        for change in changes {
-            match change {
-                Change::Create {
-                    project_id,
-                    minutes,
-                    note,
-                    ..
-                } => {
-                    toasty::create!(TimeEntry {
-                        member_id,
-                        entered_by_id: user.id,
-                        project_id,
-                        work_date: day,
-                        minutes,
-                        note,
-                    })
+                let project = Project::filter_by_id(project_id)
+                    .first()
                     .exec(&mut tx)
                     .await?;
+                if project.is_none() {
+                    return Ok(Err(Problem::new(
+                        Some(RowField::Project),
+                        "このプロジェクトは削除されています。",
+                    )));
                 }
-                Change::Update {
-                    seen,
+                let entry = toasty::create!(TimeEntry {
+                    member_id,
+                    entered_by_id: user.id,
+                    project_id,
+                    work_date: day,
                     minutes,
-                    note,
-                    ..
-                } => {
-                    TimeEntry::filter_by_id(seen.id)
-                        .update()
-                        .entered_by_id(user.id)
-                        .minutes(minutes)
-                        .note(note)
-                        .exec(&mut tx)
-                        .await?;
-                }
+                    note: note.clone(),
+                    request_key: row.key.clone(),
+                })
+                .exec(&mut tx)
+                .await?;
+                entry.id
             }
-        }
+        };
         tx.commit().await?;
-        Ok(Ok(saved))
+        Ok(Ok(CurrentEntry {
+            id,
+            minutes,
+            time: format_minutes(minutes),
+            note,
+            entered_by: (user.id != member_id).then(|| user.name.clone()),
+        }))
     }
 
     /// Removes an entry of a member's day, if `user` can enter time for them and nobody
-    /// changed it since it was read. The inner error is a message for the user, with the
-    /// entry's current values if they are the reason.
+    /// changed it since it was read.
     pub async fn remove(
         cx: &Cx,
         user: &Member,
         member_id: u64,
         day: &str,
         seen: &SeenEntry,
-    ) -> Result<std::result::Result<(), (String, Option<Conflict>)>> {
+    ) -> Result<std::result::Result<(), Problem>> {
         if !user.can_enter_for(member_id) {
-            return Ok(Err((NOT_PERMITTED.to_owned(), None)));
+            return Ok(Err(Problem::new(None, NOT_PERMITTED)));
         }
         let Some(day) = parse_day(day) else {
-            return Ok(Err(("日付が正しくありません。".to_owned(), None)));
+            return Ok(Err(Problem::new(None, BAD_DAY)));
         };
         let mut db = db(cx);
         let mut tx = db.transaction().await?;
-        match lock_unchanged(&mut tx, member_id, day, seen).await? {
-            Ok(()) => {}
-            // Someone removed it already, which is what was asked for.
-            Err((_, Conflict { current: None })) => return Ok(Ok(())),
-            Err((message, conflict)) => return Ok(Err((message, Some(conflict)))),
+        match lock_entry(&mut tx, member_id, day, seen.id).await? {
+            Some((current, _)) if current.is(seen) => {}
+            // It is gone already, which is what was asked for.
+            None => return Ok(Ok(())),
+            changed => return Ok(Err(changed_since(changed))),
         }
         TimeEntry::filter_by_id(seen.id)
             .delete()
@@ -395,34 +344,48 @@ impl TimeEntry {
     }
 }
 
-/// Locks an entry of a member's day until the transaction ends, if it still has the values that
-/// were read. Otherwise returns a message for the user and what became of it.
+impl CurrentEntry {
+    /// Whether the entry still has the values that were read.
+    fn is(&self, seen: &SeenEntry) -> bool {
+        self.minutes == seen.minutes && self.note == seen.note
+    }
+}
+
+/// Makes others who record time for a member wait until the transaction ends, so that a row that
+/// is sent again finds what the first attempt recorded. Returns false if there is no such member.
 ///
 /// Toasty 0.11 has no row locks, so this is raw SQL.
-async fn lock_unchanged(
+async fn lock_member(tx: &mut toasty::Transaction<'_>, member_id: u64) -> Result<bool> {
+    let rows = toasty::sql::query("SELECT id FROM members WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(member_id.cast_signed())
+        .exec(tx)
+        .await?;
+    Ok(!rows.is_empty())
+}
+
+/// Locks an entry of a member's day until the transaction ends. Returns it with the name of who
+/// last saved it, or `None` if there is none.
+///
+/// Toasty 0.11 has no row locks, so this is raw SQL.
+async fn lock_entry(
     tx: &mut toasty::Transaction<'_>,
     member_id: u64,
     day: Date,
-    seen: &SeenEntry,
-) -> Result<std::result::Result<(), (String, Conflict)>> {
+    id: u64,
+) -> Result<Option<(CurrentEntry, String)>> {
     let rows = toasty::sql::query(
-        "SELECT t.minutes, t.note, m.name \
+        "SELECT t.minutes, t.note, t.entered_by_id, m.name \
          FROM time_entries t JOIN members m ON m.id = t.entered_by_id \
          WHERE t.id = $1 AND t.member_id = $2 AND t.work_date = $3 \
          FOR UPDATE OF t",
     )
-    .bind(seen.id.cast_signed())
+    .bind(id.cast_signed())
     .bind(member_id.cast_signed())
     .bind(day)
     .exec(tx)
     .await?;
     let Some(row) = rows.into_iter().next() else {
-        return Ok(Err((
-            "表を開いた後に、ほかの人がこの記録を削除しました。\
-             残す場合は、もう一度保存すると新しい記録になります。"
-                .to_owned(),
-            Conflict { current: None },
-        )));
+        return Ok(None);
     };
     let Value::Record(row) = row else {
         panic!("a query row is a record, got {row:?}");
@@ -430,33 +393,44 @@ async fn lock_unchanged(
     let [
         Value::I64(minutes),
         Value::String(note),
+        Value::I64(entered_by),
         Value::String(name),
     ] = &row[..]
     else {
         panic!("unexpected column types");
     };
-    if *minutes == seen.minutes && *note == seen.note {
-        return Ok(Ok(()));
-    }
-    let time = format_minutes(*minutes);
-    let shown = if note.is_empty() {
-        time.clone()
-    } else {
-        format!("{time}「{note}」")
+    let current = CurrentEntry {
+        id,
+        minutes: *minutes,
+        time: format_minutes(*minutes),
+        note: note.clone(),
+        entered_by: (entered_by.cast_unsigned() != member_id).then(|| name.clone()),
     };
-    Ok(Err((
-        format!(
-            "表を開いた後に、{name}がこの記録を変えました。いまの値は {shown} です。\
-             もう一度操作すると、{name}の変更は失われ、あなたの操作で置き換わります。"
-        ),
-        Conflict {
-            current: Some(CurrentEntry {
-                minutes: *minutes,
-                time,
-                note: note.clone(),
-            }),
-        },
-    )))
+    Ok(Some((current, name.clone())))
+}
+
+/// Says what someone else did to an entry since it was read.
+fn changed_since(current: Option<(CurrentEntry, String)>) -> Problem {
+    let message = match &current {
+        None => "この行を開いた後に、ほかの人がこの記録を削除しました。".to_owned(),
+        Some((CurrentEntry { time, note, .. }, name)) => {
+            let note = if note.is_empty() {
+                String::new()
+            } else {
+                format!("「{note}」")
+            };
+            format!(
+                "この行を開いた後に、{name}がこの記録を変えました。いまの値は {time}{note} です。"
+            )
+        }
+    };
+    Problem {
+        field: None,
+        message,
+        conflict: Some(Conflict {
+            current: current.map(|(current, _)| current),
+        }),
+    }
 }
 
 /// Parses the value of a date input. Years far from today are typing mistakes, and some of them
@@ -586,88 +560,47 @@ mod tests {
         }
     }
 
-    fn row(
-        entry: Option<(i64, &str)>,
-        project_id: Option<u64>,
-        time: &str,
-        note: &str,
-    ) -> RowInput {
+    fn row(entry: Option<SeenEntry>, project_id: Option<u64>, time: &str, note: &str) -> RowInput {
         RowInput {
-            entry: entry.map(|(minutes, note)| SeenEntry {
-                id: 7,
-                minutes,
-                note: note.to_owned(),
-            }),
+            entry,
+            key: None,
             project_id,
             time: time.to_owned(),
             note: note.to_owned(),
         }
     }
 
-    #[test]
-    fn only_changed_rows_are_saved() {
-        let rows = [
-            row(Some((90, "照合")), Some(1), "1:30", "照合"),
-            // The same time and note, written differently.
-            row(Some((90, "照合")), Some(1), " 1.5 ", " 照合 "),
-            row(None, Some(1), "", "  "),
-            row(None, None, "", ""),
-            row(Some((90, "照合")), Some(1), "2", "照合"),
-            row(Some((90, "照合")), Some(1), "1:30", ""),
-            row(None, Some(3), "0:45", " 送付 "),
-        ];
-        let seen = SeenEntry {
+    fn seen() -> SeenEntry {
+        SeenEntry {
             id: 7,
             minutes: 90,
             note: "照合".to_owned(),
-        };
+        }
+    }
+
+    #[test]
+    fn rows_are_read_with_where_they_go() {
         assert_eq!(
-            changes(&rows),
-            Ok(vec![
-                Change::Update {
-                    row: 4,
-                    seen: seen.clone(),
-                    minutes: 120,
-                    note: "照合".to_owned(),
-                },
-                Change::Update {
-                    row: 5,
-                    seen,
-                    minutes: 90,
-                    note: String::new(),
-                },
-                Change::Create {
-                    row: 6,
-                    project_id: 3,
-                    minutes: 45,
-                    note: "送付".to_owned(),
-                },
-            ])
+            read(&row(None, Some(3), " 0:45 ", " 送付 ")),
+            Ok((Target::New { project_id: 3 }, 45, "送付".to_owned()))
+        );
+        // An entry keeps its project.
+        assert_eq!(
+            read(&row(Some(seen()), Some(3), "2", "")),
+            Ok((Target::Existing(seen()), 120, String::new()))
         );
     }
 
     #[test]
-    fn one_unusable_row_rejects_all_and_every_problem_is_reported() {
-        let rows = [
-            row(None, Some(1), "1", ""),
-            row(None, Some(1), "", "メモだけ"),
-            row(Some((90, "")), Some(1), "", ""),
-            row(None, None, "abc", ""),
-        ];
-        let problems: Vec<_> = changes(&rows)
-            .unwrap_err()
-            .into_iter()
-            .map(|problem| (problem.row, problem.field))
-            .collect();
-        assert_eq!(
-            problems,
-            [
-                (1, RowField::Time),
-                (2, RowField::Time),
-                (3, RowField::Project),
-                (3, RowField::Time),
-            ]
-        );
+    fn unusable_rows_name_the_field_to_correct() {
+        for (input, field) in [
+            (row(None, None, "1", ""), RowField::Project),
+            (row(None, Some(3), "", "メモだけ"), RowField::Time),
+            (row(None, Some(3), "abc", ""), RowField::Time),
+            (row(Some(seen()), None, "", "照合"), RowField::Time),
+        ] {
+            assert_eq!(read(&input).unwrap_err().field, Some(field), "{input:?}");
+        }
     }
 
     #[test]

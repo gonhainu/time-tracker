@@ -24,11 +24,11 @@ use crate::features::member::Member;
 use crate::features::month::{Month, looks_forgotten};
 use crate::features::project::{Project, ProjectLabel};
 use crate::features::time_entry::{
-    Conflict, Rejection, RowInput, RowProblem, SeenEntry, TimeEntry, format_minutes, is_weekend,
-    parse_day, today, weekday_label,
+    CurrentEntry, Problem, RowInput, SeenEntry, TimeEntry, format_minutes, is_weekend, parse_day,
+    today, weekday_label,
 };
 
-/// The behavior of the table: adding rows, saving, deleting, and taking either back.
+/// The behavior of the table: adding rows, recording each when it is left, and taking changes back.
 const SHEET: Asset = asset!("{mod}/sheet.js");
 
 #[query_params]
@@ -196,7 +196,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                     <th scope="col">"プロジェクト"</th>
                                     <th scope="col" class="w-32">"時間"</th>
                                     <th scope="col" class="w-2/5">"メモ"</th>
-                                    <th scope="col" class="w-56">"操作"</th>
+                                    <th scope="col" class="w-76">"操作"</th>
                                 </tr>
                             </thead>
                             for row in rows {
@@ -204,7 +204,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                             }
                         </table>
                         <p class="mt-2 text-muted-foreground">
-                            "時間は 1:30 または 1.5 のように入力します。"
+                            "時間は 1:30 または 1.5 のように入力します。行を離れるか Enter を押すと記録します。"
                             <span class="max-sm:hidden">
                                 "行の操作には、次の行の時間から Shift+Tab で移れます。"
                             </span>
@@ -221,37 +221,19 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                 support: Some("add-row-support")
                             )
                         </div>
-                        <div
-                            class="mt-8 flex flex-wrap items-center gap-x-8 gap-y-4 border-t \
-                                border-border pt-6"
-                        >
-                            <p>
-                                "この日の合計 "
-                                <strong
-                                    id="day-total"
-                                    class="text-std-20B-150 tabular-nums"
-                                >
-                                    (format_minutes(
-                                        entries.iter().map(|entry| entry.minutes).sum(),
-                                    ))
-                                </strong>
-                            </p>
-                            <div class="flex flex-wrap gap-3">
-                                button(attrs: attributes! { type="submit" }, "保存")
-                                button(
-                                    variant: ButtonVariant::Outline,
-                                    attrs: attributes! { id="revert" type="button" hidden="" },
-                                    "変更を取り消す"
-                                )
-                            </div>
-                            <p id="saved" role="status"></p>
-                        </div>
-                        <p
-                            id="sheet-error"
-                            class="error-text mt-4"
-                            role="alert"
-                            hidden=""
-                        ></p>
+                        <p class="mt-8 border-t border-border pt-6">
+                            "この日の合計 "
+                            <strong
+                                id="day-total"
+                                class="text-std-20B-150 tabular-nums"
+                            >
+                                (format_minutes(
+                                    entries.iter().map(|entry| entry.minutes).sum(),
+                                ))
+                            </strong>
+                        </p>
+                        // Reads out what the rows show.
+                        <p id="announcement" class="sr-only" role="status"></p>
                     </form>
                     <template id="new-row">sheet_row(row: Row::default())</template>
                     <template id="project-option">
@@ -264,8 +246,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                     </template>
                     dialog(
                         id: "leave",
-                        title: "保存せずに移りますか",
-                        <p>"保存していない変更は失われます。"</p>
+                        title: "記録せずに移りますか",
+                        <p>"記録されていない入力は失われます。"</p>
                         dialog_actions(
                             button(
                                 attrs: attributes! { type="button" value="leave" },
@@ -295,12 +277,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                                             "元に戻す"
                                         )
                                     </div>
-                                    <p
-                                        class="error-text mt-2"
-                                        role="alert"
-                                        data-error=""
-                                        hidden=""
-                                    ></p>
+                                    <p class="error-text mt-2" data-error="" hidden=""></p>
                                 </td>
                             </tr>
                         </tbody>
@@ -567,6 +544,17 @@ fn rows(entries: &[TimeEntry], recent: Vec<ProjectLabel>) -> Vec<Row> {
     rows
 }
 
+/// The ways out of a problem with a row. The browser shows those that apply.
+const RESOLUTIONS: [(&str, &str); 7] = [
+    ("retry", "もう一度"),
+    ("reset", "記録した値に戻す"),
+    ("theirs", "相手の値を使う"),
+    ("overwrite", "自分の値で上書きする"),
+    ("renew", "自分の値で記録し直す"),
+    ("drop", "行を消す"),
+    ("delete-anyway", "それでも削除する"),
+];
+
 #[component]
 async fn sheet_row(cx: &Cx, row: Row) -> Result<impl View> {
     let Row { project, entry } = row;
@@ -629,12 +617,17 @@ async fn sheet_row(cx: &Cx, row: Row) -> Result<impl View> {
                             attrs: attributes! { type="text" name="note" class="px-3" value=(note) }
                         )
                     </label>
-                    if let Some(name) = entered_by {
-                        <span class="mt-1 block text-dns-14N-130 text-muted-foreground">
+                    // Always takes up its line, so that recording a row does not move the next one.
+                    <p
+                        class="mt-1 flex min-h-5 flex-wrap gap-x-3 text-dns-14N-130 \
+                            text-muted-foreground"
+                    >
+                        <span class="empty:hidden" data-status=""></span>
+                        <span data-entered-by="" hidden=(entered_by.is_none())>
                             "代理入力: "
-                            (name)
+                            <span>(entered_by.unwrap_or_default())</span>
                         </span>
-                    }
+                    </p>
                 </td>
                 <td class="max-sm:col-span-2 sm:pt-4.5!">
                     <div class="flex flex-wrap gap-2">
@@ -662,10 +655,10 @@ async fn sheet_row(cx: &Cx, row: Row) -> Result<impl View> {
                             "行を消す"
                         )
                         button(
-                            variant: ButtonVariant::Ghost,
+                            variant: ButtonVariant::Outline,
                             size: ButtonSize::Sm,
-                            attrs: attributes! { type="button" value="restore" hidden="" },
-                            "いまの値に戻す"
+                            attrs: attributes! { type="button" value="revert" hidden="" },
+                            "元に戻す"
                         )
                     </div>
                 </td>
@@ -673,6 +666,18 @@ async fn sheet_row(cx: &Cx, row: Row) -> Result<impl View> {
             <tr hidden="" class="max-sm:block">
                 <td colspan="4" class="px-3 pb-3 max-sm:block max-sm:px-1">
                     <p class="error-text" data-error="time"></p>
+                    <div
+                        class="mt-2 flex flex-wrap gap-2 not-has-[button:not([hidden])]:hidden"
+                    >
+                        for (value, label) in RESOLUTIONS {
+                            button(
+                                variant: ButtonVariant::Outline,
+                                size: ButtonSize::Sm,
+                                attrs: attributes! { type="button" value=(value) hidden="" },
+                                (label)
+                            )
+                        }
+                    </div>
                 </td>
             </tr>
         </tbody>
@@ -715,37 +720,34 @@ async fn project_search(
     })
 }
 
-/// The changed rows of a member's day.
+/// A row of a member's day to record.
 #[derive(Deserialize)]
 pub struct SaveRequest {
     member: u64,
     day: String,
-    rows: Vec<RowInput>,
+    row: RowInput,
 }
 
-/// What the browser is told about a request. Nothing was changed if there is a message, a
-/// problem, or a conflict.
+/// What the browser is told about a request. Nothing was changed if there is a problem.
 #[derive(Default, Serialize)]
 pub struct Outcome {
-    /// A message for the user.
-    message: Option<String>,
-    problems: Vec<RowProblem>,
-    conflict: Option<Conflict>,
+    problem: Option<Problem>,
+    /// The entry as it was recorded.
+    entry: Option<CurrentEntry>,
 }
 
-/// Saves the changed rows of a day, all or none.
+/// Records one row.
 #[route(POST "./save")]
 pub async fn save(cx: &Cx, Json(request): Json<SaveRequest>) -> Result<Json<Outcome>> {
-    let SaveRequest { member, day, rows } = request;
+    let SaveRequest { member, day, row } = request;
     let user = current_user(cx)?;
-    let outcome = match TimeEntry::save_day(cx, user, member, &day, &rows).await? {
-        Ok(_) => Outcome::default(),
-        Err(Rejection::Table(message)) => Outcome {
-            message: Some(message),
+    let outcome = match TimeEntry::record(cx, user, member, &day, &row).await? {
+        Ok(entry) => Outcome {
+            entry: Some(entry),
             ..Outcome::default()
         },
-        Err(Rejection::Rows(problems)) => Outcome {
-            problems,
+        Err(problem) => Outcome {
+            problem: Some(problem),
             ..Outcome::default()
         },
     };
@@ -767,9 +769,8 @@ pub async fn delete(cx: &Cx, Json(request): Json<DeleteRequest>) -> Result<Json<
     let user = current_user(cx)?;
     let outcome = match TimeEntry::remove(cx, user, member, &day, &entry).await? {
         Ok(()) => Outcome::default(),
-        Err((message, conflict)) => Outcome {
-            message: Some(message),
-            conflict,
+        Err(problem) => Outcome {
+            problem: Some(problem),
             ..Outcome::default()
         },
     };

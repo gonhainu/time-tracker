@@ -7,6 +7,8 @@ import { logIn, test } from './fixtures.ts';
 // CI attaches this directory to pull requests that change the screens.
 const output = fileURLToPath(new URL('../.e2e/screens/', import.meta.url));
 
+type Query = (sql: string) => Promise<unknown>;
+
 type Shot = {
   /** The image's file name, without its extension. */
   file: string;
@@ -18,7 +20,7 @@ type Shot = {
   /** The width of the window, for a screen that changes when it is narrow. */
   width?: number;
   /** Brings the screen into the state to show, and waits for it. */
-  prepare: (screen: Screen) => Promise<void>;
+  prepare: (screen: Screen, query: Query) => Promise<void>;
 };
 
 const product = '会計システム';
@@ -40,12 +42,12 @@ const shots: Shot[] = [
   },
   {
     file: 'time-error',
-    title: '工数入力(誤りがあるとき)',
+    title: '工数入力(誤りがある行)',
     path: '/time?date=2026-12-02',
     prepare: async (screen) => {
       await screen.getByLabel('時間').nth(1).fill('1,5');
-      await screen.getByRole('button', '保存').tap();
-      await screen.getByText(/どの行も保存していません。$/).waitFor();
+      await screen.getByLabel('時間').nth(1).press('Enter');
+      await screen.getByText('記録できていません').waitFor();
     },
   },
   {
@@ -58,21 +60,11 @@ const shots: Shot[] = [
     },
   },
   {
-    file: 'time-unmoved',
-    title: '工数入力(誤りがあって移れないとき)',
+    file: 'time-leave',
+    title: '工数入力(記録できない入力を残して移るとき)',
     path: '/time?date=2026-12-02',
     prepare: async (screen) => {
       await screen.getByLabel('時間').nth(1).fill('1,5');
-      await screen.getByRole('link', '次の月').tap();
-      await screen.getByText(/ページは移っていません。/).waitFor();
-    },
-  },
-  {
-    file: 'time-leave',
-    title: '工数入力(保存せずに別のページへ移るとき)',
-    path: '/time?date=2026-12-02',
-    prepare: async (screen) => {
-      await screen.getByLabel('時間').nth(1).fill('1:30');
       await screen.getByRole('link', 'プロダクト').tap();
       await screen.getByRole('dialog').waitFor();
     },
@@ -187,6 +179,28 @@ const shots: Shot[] = [
   },
   // The last ones, because they change the data.
   {
+    file: 'time-recorded',
+    title: '工数入力(記録した値を変えた後)',
+    path: '/time?date=2026-12-02',
+    prepare: async (screen) => {
+      await screen.getByLabel('時間').first().fill('1:00');
+      await screen.getByLabel('時間').first().press('Enter');
+      await screen.getByRole('button', '元に戻す').waitFor();
+    },
+  },
+  {
+    file: 'time-conflict',
+    title: '工数入力(ほかの人が先に変えたとき、狭い画面)',
+    path: '/time?date=2026-12-02',
+    width: 390,
+    prepare: async (screen, query) => {
+      await query('UPDATE time_entries SET minutes = 75 WHERE minutes = 60');
+      await screen.getByLabel('時間').first().fill('2:00');
+      await screen.getByLabel('時間').first().press('Enter');
+      await screen.getByRole('button', '相手の値を使う').waitFor();
+    },
+  },
+  {
     file: 'time-deleted',
     title: '工数入力(削除した後)',
     path: '/time?date=2026-12-02',
@@ -208,7 +222,7 @@ const shots: Shot[] = [
 ];
 
 async function capture(
-  { app, browser, screen }: { app: App; browser: Browser; screen: Screen },
+  { app, browser, screen, query }: { app: App; browser: Browser; screen: Screen; query: Query },
   { file, path, user, width = 1280, prepare }: Shot,
 ) {
   // Tall enough that no screen is cut off with this data.
@@ -217,11 +231,11 @@ async function capture(
     await logIn(app, screen, user);
   }
   await app.open(path);
-  await prepare(screen);
+  await prepare(screen, query);
   await copyFile(await app.screenshot(file), `${output}${file}.png`);
 }
 
-test('captures every screen', async ({ app, browser, screen, seed }) => {
+test('captures every screen', async ({ app, browser, screen, seed, services }) => {
   await seed({
     members: [{ name: '佐藤' }, { name: '田中', canEnterForOthers: true }],
     projects: [
@@ -261,8 +275,9 @@ test('captures every screen', async ({ app, browser, screen, seed }) => {
 
   // Some shots leave unsaved input behind, which the browser asks about.
   await browser.onDialog('accept');
+  const query: Query = (sql) => services.database.query(sql);
   for (const shot of shots) {
-    await capture({ app, browser, screen }, shot);
+    await capture({ app, browser, screen, query }, shot);
   }
 
   // Written last, so an incomplete set is never published.
