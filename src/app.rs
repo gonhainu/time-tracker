@@ -1,3 +1,4 @@
+mod export;
 mod login;
 mod members;
 mod products;
@@ -28,6 +29,7 @@ use topcoat::{
 
 use crate::components::button::{ButtonSize, ButtonVariant, button_variants};
 use crate::features::current_user::{CurrentUser, current_user, identify};
+use crate::features::export::can_export;
 use crate::telemetry::{ASSETS, RequestLogLayer};
 
 /// Stylesheets for the weights of Noto Sans JP, from Fontsource.
@@ -165,7 +167,10 @@ async fn page_shell(
                     class="flex flex-wrap justify-between gap-x-8 border-b border-border"
                     aria-label="メインメニュー"
                 >
-                    menu(label: "日常の仕事", pages: DAILY)
+                    menu(
+                        label: "日常の仕事",
+                        pages: if can_export(user) { DAILY_WITH_EXPORT } else { DAILY }
+                    )
                     menu(label: "登録", pages: REGISTRATION)
                 </nav>
             </header>
@@ -182,6 +187,7 @@ type Pages = &'static [(&'static str, &'static (dyn HrefTarget + Sync))];
 
 /// The pages for the work of every day.
 const DAILY: Pages = &[("工数入力", &time::page)];
+const DAILY_WITH_EXPORT: Pages = &[("工数入力", &time::page), ("集計と出力", &export::page)];
 
 /// The pages for what time is recorded against, and who records it.
 const REGISTRATION: Pages = &[

@@ -447,7 +447,7 @@ async fn lock_unchanged(
     Ok(Err((
         format!(
             "表を開いた後に、{name}がこの記録を変えました。いまの値は {shown} です。\
-             上書きする場合は、もう一度操作してください。"
+             もう一度操作すると、{name}の変更は失われ、あなたの操作で置き換わります。"
         ),
         Conflict {
             current: Some(CurrentEntry {

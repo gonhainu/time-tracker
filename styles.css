@@ -124,6 +124,38 @@
   }
 }
 
+/* Turns the rows of a table into blocks on a narrow screen, one below the other, so that it
+   does not scroll sideways. `data-label` on a cell repeats its column's heading there. */
+@utility stacked-table {
+  @media (width < 40rem) {
+    display: block;
+    & thead {
+      @apply sr-only;
+    }
+    & :is(tbody, tfoot, tr, td, th) {
+      display: block;
+    }
+    & :is(tbody, tfoot) tr {
+      padding-block: 0.5rem;
+    }
+    & :is(tbody, tfoot) :is(td, th) {
+      padding: 0.25rem 0.5rem;
+      text-align: left;
+    }
+    & [data-label] {
+      display: flex;
+      gap: 0.5rem;
+      &::before {
+        content: attr(data-label);
+        flex: none;
+        width: 7rem;
+        color: var(--muted-foreground);
+        font-weight: 400;
+      }
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-background font-sans text-std-16N-170 text-foreground;

@@ -267,7 +267,9 @@ test.describe('time sheet', () => {
       await rowsOf(screen, billing).getByLabel('時間').fill('2');
       await save(screen).tap();
 
-      await expect(screen.getByText(/いまの値は 1:15「送付」 です。/)).toBeVisible();
+      await expect(
+        screen.getByText(/いまの値は 1:15「送付」 です。もう一度操作すると、佐藤の変更は失われ/),
+      ).toBeVisible();
       await expect(rowsOf(screen, billing).getByLabel('時間')).toHaveValue('2');
       expect(await query('SELECT minutes FROM time_entries ORDER BY id')).toEqual([
         { minutes: '60' },

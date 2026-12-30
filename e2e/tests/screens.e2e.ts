@@ -94,6 +94,35 @@ const shots: Shot[] = [
     },
   },
   {
+    file: 'export',
+    title: '集計と出力',
+    path: '/export?from=2026-12-01&to=2026-12-31',
+    prepare: (screen) => screen.getByRole('button', '明細のCSV').waitFor(),
+  },
+  {
+    file: 'export-changed',
+    title: '集計と出力(期間を変えたとき)',
+    path: '/export?from=2026-12-01&to=2026-12-31',
+    prepare: async (screen) => {
+      await screen.getByLabel('終了日').fill('2026-12-15');
+      await screen.getByText(/^期間を変えました。/).waitFor();
+    },
+  },
+  {
+    file: 'export-narrow',
+    title: '集計と出力(狭い画面)',
+    path: '/export?from=2026-12-01&to=2026-12-31',
+    width: 390,
+    prepare: (screen) => screen.getByRole('button', '明細のCSV').waitFor(),
+  },
+  {
+    file: 'export-denied',
+    title: '集計と出力(権限がないとき)',
+    path: '/export',
+    user: '佐藤',
+    prepare: (screen) => screen.getByText('このページを開く権限がありません。').waitFor(),
+  },
+  {
     file: 'projects',
     title: 'プロジェクト',
     path: '/projects',
