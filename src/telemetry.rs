@@ -102,9 +102,9 @@ fn first_line(text: &str) -> &str {
     text.lines().next().unwrap_or_default()
 }
 
-/// Logs the method, path, client address, status, and duration of every request, and puts everything logged
-/// while handling it in the same span. The duration ends when the response is ready, before
-/// its body is sent.
+/// Logs the method, path, client address, status, and duration of every request, and puts
+/// everything logged while handling it in the same span. The duration ends when the response
+/// is ready, before its body is sent.
 ///
 /// Register it last, so it runs outside the other layers. Requests that never reach the
 /// layers are not logged: Topcoat rejects cross-origin ones before them.

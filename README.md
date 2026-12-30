@@ -69,6 +69,15 @@ Behind a reverse proxy, the client address is the proxy's. To log the one from i
 TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8
 ```
 
+- List every proxy that a request passes through. For an AWS Application Load Balancer (ALB), whose addresses change, list the CIDR blocks of its subnets, and keep its `X-Forwarded-For` mode at the default, `append`.
+- Nginx must pass on two headers. Without `Host`, forms sent through it can fail with a 403 that is not logged, because the application takes them for requests from another site:
+
+  ```nginx
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  ```
+- The application listens on `127.0.0.1`. If the proxy runs on another machine, set `HOST` to an address it can reach.
+
 ### Several worktrees at once
 
 Each linked [git worktree](https://git-scm.com/docs/git-worktree) gets a PostgreSQL container, data, and ports of its own, so several can run side by side. In a new worktree, skip `cp .env.example .env` and start with:
