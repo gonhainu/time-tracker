@@ -1,7 +1,7 @@
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { App, Screen } from 'e2e';
-import { test } from './fixtures.ts';
+import { logIn, test } from './fixtures.ts';
 
 // CI attaches this directory to pull requests that change the screens.
 const output = fileURLToPath(new URL('../.e2e/screens/', import.meta.url));
@@ -12,6 +12,8 @@ type Shot = {
   /** The heading above the image. */
   title: string;
   path: string;
+  /** Who opens it. The user of the screen before unless given. */
+  user?: string;
   /** Brings the screen into the state to show, and waits for it. */
   prepare: (screen: Screen) => Promise<void>;
 };
@@ -21,17 +23,17 @@ const product = '会計システム';
 /** Every screen, in the order that the report shows them. Add new screens here. */
 const shots: Shot[] = [
   {
-    file: 'home',
-    title: 'ホーム',
-    path: '/',
-    prepare: (screen) => screen.getByText('工数管理').waitFor(),
+    file: 'login',
+    title: '操作ユーザーの選択',
+    path: '/login',
+    prepare: (screen) => screen.getByRole('button', '佐藤').waitFor(),
   },
   {
     file: 'time',
     title: '工数入力',
     path: '/time',
+    user: '佐藤',
     prepare: async (screen) => {
-      await choose(screen, '佐藤');
       await screen.getByRole('cell', '1:30').waitFor();
     },
   },
@@ -39,8 +41,8 @@ const shots: Shot[] = [
     file: 'time-proxy',
     title: '工数入力(代理入力)',
     path: '/time',
+    user: '田中',
     prepare: async (screen) => {
-      await choose(screen, '田中');
       await screen.getByLabel('対象者').selectOption('佐藤');
       await screen.getByText('代理入力: 田中').waitFor();
     },
@@ -65,13 +67,10 @@ const shots: Shot[] = [
   },
 ];
 
-async function choose(screen: Screen, name: string) {
-  await screen.getByLabel('操作中のユーザー(ログインの代わり)').selectOption(name);
-  await screen.getByRole('button', '切り替える').tap();
-  await screen.getByLabel('時間').waitFor();
-}
-
-async function capture(app: App, screen: Screen, { file, path, prepare }: Shot) {
+async function capture(app: App, screen: Screen, { file, path, user, prepare }: Shot) {
+  if (user) {
+    await logIn(app, screen, user);
+  }
   await app.open(path);
   await prepare(screen);
   await copyFile(await app.screenshot(file), `${output}${file}.png`);

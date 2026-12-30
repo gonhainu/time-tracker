@@ -1,12 +1,13 @@
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::page,
     runtime::{Event, Signal, procedure, shard, signal},
     view::{View, attributes, view},
 };
 
-use super::site_nav;
+use super::page_shell;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
 use crate::components::field::field;
 use crate::components::input::input;
@@ -18,7 +19,7 @@ use crate::features::project::{
 };
 use crate::features::time_entry::format_minutes;
 
-#[page]
+#[page(with(Metadata::new().title("プロジェクト | 工数管理")))]
 pub async fn page(cx: &Cx) -> Result<impl View> {
     let products = Product::list(cx).await?;
 
@@ -34,9 +35,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
-            site_nav()
-            <h1>"プロジェクト"</h1>
+        page_shell(
+            title: "プロジェクト",
             <form
                 class="mt-8 grid gap-6 sm:grid-cols-2"
                 @submit=$(async |e: Event| {
@@ -148,7 +148,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 capitalized: capitalized.clone(),
                 error: error
             )
-        </main>
+        )
     })
 }
 

@@ -1,5 +1,5 @@
-import { type App, expect, type Screen } from 'e2e';
-import { test } from './fixtures.ts';
+import { expect, type Screen } from 'e2e';
+import { logIn, test } from './fixtures.ts';
 
 const product = '会計システム';
 const closing = '月次締め';
@@ -7,14 +7,6 @@ const billing = '請求書発行';
 
 /** The buttons in the last cell of every row. */
 const actions = '修正 削除';
-
-/** Makes a member the current user through the form that stands in for sign-in. */
-async function useAs(app: App, screen: Screen, name: string) {
-  await app.open('/time');
-  await screen.getByLabel('操作中のユーザー(ログインの代わり)').selectOption(name);
-  await screen.getByRole('button', '切り替える').tap();
-  await screen.getByLabel('時間').waitFor();
-}
 
 type Entry = { date: string; project: string; time: string; note: string };
 
@@ -29,14 +21,6 @@ async function fillEntry(screen: Screen, { date, project, time, note }: Entry) {
 // By part of the text, because the note shares its cell with who entered the time.
 const row = (screen: Screen, note: string) => screen.getByRole('row').filter({ hasText: note });
 
-test('is reachable from the home page', async ({ app, browser, screen }) => {
-  await app.open('/');
-  await screen.getByRole('link', '工数を入力').tap();
-
-  await expect(browser).toHaveURL('/time');
-  await expect(screen.getByRole('heading', '工数入力')).toBeVisible();
-});
-
 test.describe('time entry', () => {
   test.beforeEach(async ({ seed }) => {
     await seed({
@@ -48,15 +32,8 @@ test.describe('time entry', () => {
     });
   });
 
-  test('asks for the current user first', async ({ app, screen }) => {
-    await app.open('/time');
-
-    await expect(screen.getByText('操作中のユーザーを選ぶと、工数を入力できます。')).toBeVisible();
-    await expect(screen.getByRole('button', '記録')).toBeHidden();
-  });
-
   test('records time, newest work date first', async ({ app, browser, screen }) => {
-    await useAs(app, screen, '佐藤');
+    await logIn(app, screen, '佐藤');
     await fillEntry(screen, { date: '2026-12-02', project: closing, time: '1.5', note: '照合' });
     await screen.getByRole('button', '記録').tap();
     await row(screen, '照合').waitFor();
@@ -84,14 +61,14 @@ test.describe('time entry', () => {
       ],
     });
 
-    await useAs(app, screen, '鈴木');
+    await logIn(app, screen, '鈴木');
 
     await expect(row(screen, '鈴木の作業')).toBeVisible();
     await expect(row(screen, '佐藤の作業')).toHaveCount(0);
   });
 
   test('rejects an unusable time and keeps the input', async ({ app, services, screen }) => {
-    await useAs(app, screen, '佐藤');
+    await logIn(app, screen, '佐藤');
     await fillEntry(screen, { date: '2026-12-01', project: closing, time: '1,5', note: '照合' });
     await screen.getByRole('button', '記録').tap();
 
@@ -115,7 +92,7 @@ test.describe('time entry', () => {
           { ...entry, date: '2026-12-01', minutes: 90, note: '送付' },
         ],
       });
-      await useAs(app, screen, '佐藤');
+      await logIn(app, screen, '佐藤');
     });
 
     test('changes an entry', async ({ browser, screen }) => {
@@ -161,20 +138,20 @@ test.describe('time entry for others', () => {
   });
 
   test('is not offered without permission', async ({ app, screen }) => {
-    await useAs(app, screen, '佐藤');
+    await logIn(app, screen, '佐藤');
 
     await expect(screen.getByRole('button', '記録')).toBeVisible();
     await expect(screen.getByLabel('対象者')).toHaveCount(0);
   });
 
   test('records for the chosen member and names who entered it', async ({ app, screen }) => {
-    await useAs(app, screen, '田中');
+    await logIn(app, screen, '田中');
     await screen.getByLabel('対象者').selectOption('佐藤');
     await fillEntry(screen, { date: '2026-12-01', project: closing, time: '1', note: '照合' });
     await screen.getByRole('button', '記録').tap();
     await row(screen, '照合').waitFor();
 
-    await useAs(app, screen, '佐藤');
+    await logIn(app, screen, '佐藤');
 
     await expect(screen.getByRole('cell')).toHaveText([
       ...['2026-12-01', product, closing, '1:00', /^照合\s*代理入力: 田中$/, actions],
@@ -183,7 +160,7 @@ test.describe('time entry for others', () => {
 
   test('stops naming them once the member changes the entry', async ({ app, screen, seed }) => {
     await seed({ entries: [{ ...entry, member: '佐藤', enteredBy: '田中', note: '照合' }] });
-    await useAs(app, screen, '佐藤');
+    await logIn(app, screen, '佐藤');
     await screen.getByText('代理入力: 田中').waitFor();
 
     await row(screen, '照合').getByRole('button', '修正').tap();
@@ -201,7 +178,7 @@ test.describe('time entry for others', () => {
   test.describe('after losing permission', () => {
     test.beforeEach(async ({ app, screen, seed, services }) => {
       await seed({ entries: [{ ...entry, member: '佐藤', note: '照合' }] });
-      await useAs(app, screen, '田中');
+      await logIn(app, screen, '田中');
       await screen.getByLabel('対象者').selectOption('佐藤');
       await row(screen, '照合').waitFor();
       await services.database.query('UPDATE members SET can_enter_for_others = false');

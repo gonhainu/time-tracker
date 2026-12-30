@@ -1,19 +1,20 @@
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::page,
     runtime::{Event, Signal, procedure, shard, signal},
     view::{View, attributes, view},
 };
 
-use super::site_nav;
+use super::page_shell;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
 use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::table::table;
 use crate::features::product::Product;
 
-#[page]
+#[page(with(Metadata::new().title("プロダクト | 工数管理")))]
 pub async fn page(cx: &Cx) -> Result<impl View> {
     // The product being edited, or 0 for a new one. Ids start at 1.
     let editing = signal(cx, || 0u64);
@@ -23,9 +24,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
-            site_nav()
-            <h1>"プロダクト"</h1>
+        page_shell(
+            title: "プロダクト",
             <form
                 class="mt-8 grid gap-6"
                 @submit=$(async |e: Event| {
@@ -89,7 +89,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 name: name.clone(),
                 error: error
             )
-        </main>
+        )
     })
 }
 

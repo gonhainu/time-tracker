@@ -1,5 +1,5 @@
 import { expect } from 'e2e';
-import { test } from './fixtures.ts';
+import { logIn, test } from './fixtures.ts';
 
 test.describe('projects', () => {
   const actions = '修正 削除';
@@ -25,6 +25,7 @@ test.describe('projects', () => {
       ],
     });
 
+    await logIn(app, screen, '佐藤');
     await app.open('/projects');
 
     // By product and project name, in code point order.
@@ -45,6 +46,7 @@ test.describe('projects', () => {
       ],
       entries: [{ product, project: '移行', member: '佐藤', date: '2026-12-01', minutes: 60 }],
     });
+    await logIn(app, screen, '佐藤');
     await app.open('/projects');
     await screen
       .getByRole('row')
@@ -68,7 +70,7 @@ test.describe('projects', () => {
     const cell = (text: string) => screen.getByRole('cell', text);
     await app.open('/members');
     await screen.getByLabel('名前').fill('佐藤');
-    await screen.getByRole('button', '登録').tap();
+    await screen.getByRole('button', '登録して始める').tap();
     await cell('佐藤').waitFor();
     await app.open('/products');
     await screen.getByLabel('プロダクト名').fill('会計システム');
@@ -82,8 +84,6 @@ test.describe('projects', () => {
     await cell('月次締め').waitFor();
 
     await app.open('/time');
-    await screen.getByLabel('操作中のユーザー(ログインの代わり)').selectOption('佐藤');
-    await screen.getByRole('button', '切り替える').tap();
     await screen.getByLabel('プロジェクト').selectOption('会計システム / 月次締め');
     await screen.getByLabel('時間').fill('1:30');
     await screen.getByRole('button', '記録').tap();

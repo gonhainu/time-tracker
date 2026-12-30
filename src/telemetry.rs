@@ -36,7 +36,7 @@ use tracing_subscriber::{
 };
 
 /// Where Topcoat serves the bundled assets, such as the stylesheet.
-const ASSETS: &str = "/_topcoat/assets/";
+pub const ASSETS: &str = "/_topcoat/assets/";
 
 /// Starts logging to standard output, filtered by the `RUST_LOG` environment variable.
 ///

@@ -1,42 +1,37 @@
 // The shard macro expands to a function that an `allow` on the item does not reach.
 #![allow(clippy::too_many_arguments)]
 
-use std::collections::HashMap;
-
 use topcoat::{
     Result,
     context::Cx,
-    router::{
-        content::Form,
-        error::{SeeOther, see_other},
-        href, page, route,
-    },
+    metadata::Metadata,
+    router::page,
     runtime::{Event, Signal, procedure, shard, signal},
     view::{View, attributes, view},
 };
 
-use super::site_nav;
+use super::page_shell;
 use crate::components::button::{ButtonSize, ButtonVariant, button};
 use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::select::select;
 use crate::components::table::table;
-use crate::features::current_user::{choose, current_user};
+use crate::features::current_user::current_user;
 use crate::features::member::Member;
 use crate::features::project::Project;
 use crate::features::time_entry::{LIST_LIMIT, TimeEntry, format_minutes, today};
 
-#[page]
+#[page(with(Metadata::new().title("工数入力 | 工数管理")))]
 pub async fn page(cx: &Cx) -> Result<impl View> {
-    let user = current_user(cx).await?;
-    let user_id = user.as_ref().map(|user| user.id);
-    let can_enter_for_others = user.as_ref().is_some_and(|user| user.can_enter_for_others);
+    let user = current_user(cx)?;
+    let user_id = user.id;
+    let can_enter_for_others = user.can_enter_for_others;
     let members = Member::list(cx).await?;
     let projects = Project::list(cx).await?;
 
     // The entry being edited, or 0 for a new one. Ids start at 1.
     let editing = signal(cx, || 0u64);
-    let member = signal(cx, || user_id.map(|id| id.to_string()).unwrap_or_default());
+    let member = signal(cx, || user_id.to_string());
     let work_date = signal(cx, || today().to_string());
     let project = signal(cx, String::new);
     let time = signal(cx, String::new);
@@ -46,39 +41,8 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
     let revision = signal(cx, || 0u32);
 
     Ok(view! {
-        <main class="mx-auto max-w-5xl px-4 pt-4 pb-16">
-            site_nav()
-            <h1>"工数入力"</h1>
-            // Stands in for sign-in.
-            <form
-                method="post"
-                action=(href!(switch_user))
-                class="mt-4 flex flex-wrap items-end gap-2"
-            >
-                field(
-                    id: "user",
-                    label: "操作中のユーザー(ログインの代わり)",
-                    required: true,
-                    attrs: attributes! { class="grow" },
-                    select(
-                        attrs: attributes! { id="user" name="user" required="" },
-                        <option value="">"選択してください"</option>
-                        for item in &members {
-                            <option
-                                value=(item.id.to_string())
-                                selected=(Some(item.id) == user_id)
-                            >
-                                (&item.name)
-                            </option>
-                        }
-                    )
-                )
-                button(
-                    variant: ButtonVariant::Outline,
-                    attrs: attributes! { type="submit" },
-                    "切り替える"
-                )
-            </form>
+        page_shell(
+            title: "工数入力",
             if projects.is_empty() {
                 <p class="mt-4">
                     "先に「プロダクト」と「プロジェクト」を登録してください。"
@@ -87,7 +51,6 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
             <form
                 id="entry-form"
                 class="mt-8 grid gap-6 sm:grid-cols-2"
-                hidden=(user_id.is_none())
                 @submit=$(async |e: Event| {
                     e.prevent_default();
                     let problem = save_entry(
@@ -250,7 +213,7 @@ pub async fn page(cx: &Cx) -> Result<impl View> {
                 note: note.clone(),
                 error: error.clone()
             )
-        </main>
+        )
     })
 }
 
@@ -273,9 +236,8 @@ pub async fn entry_list(
     let _ = revision.get();
     let member_id = member.get().parse::<u64>().ok();
     // The signal comes from the browser, so check it here too.
-    let user = current_user(cx).await?;
-    let member_id =
-        member_id.filter(|id| user.as_ref().is_some_and(|user| user.can_enter_for(*id)));
+    let user = current_user(cx)?;
+    let member_id = member_id.filter(|id| user.can_enter_for(*id));
     let entries = match member_id {
         Some(id) => TimeEntry::recent(cx, id).await?,
         None => Vec::new(),
@@ -378,18 +340,6 @@ pub async fn entry_list(
     })
 }
 
-/// Makes the chosen member the current user.
-#[route(POST)]
-pub async fn switch_user(cx: &Cx, Form(form): Form<HashMap<String, String>>) -> Result<SeeOther> {
-    if let Some(id) = form.get("user").and_then(|id| id.parse::<u64>().ok()) {
-        choose(cx, id);
-    }
-    Ok(see_other(href!(page).resolve(cx)))
-}
-
-/// The message when no current user is picked.
-const NO_USER: &str = "操作中のユーザーを選んでください。";
-
 /// Adds an entry for a member, or updates the one with the given id if it is not 0.
 /// Returns a message for the user if the input cannot be saved.
 #[procedure]
@@ -402,12 +352,10 @@ pub async fn save_entry(
     time: String,
     note: String,
 ) -> Result<Option<String>> {
-    let Some(user) = current_user(cx).await? else {
-        return Ok(Some(NO_USER.to_owned()));
-    };
+    let user = current_user(cx)?;
     let id = (id != 0).then_some(id);
     Ok(
-        TimeEntry::save(cx, &user, id, &member, &work_date, &project, &time, &note)
+        TimeEntry::save(cx, user, id, &member, &work_date, &project, &time, &note)
             .await?
             .err(),
     )
@@ -416,8 +364,6 @@ pub async fn save_entry(
 /// Removes an entry. Returns a message for the user if it cannot be removed.
 #[procedure]
 pub async fn remove_entry(cx: &Cx, id: u64) -> Result<Option<String>> {
-    let Some(user) = current_user(cx).await? else {
-        return Ok(Some(NO_USER.to_owned()));
-    };
-    Ok(TimeEntry::remove(cx, &user, id).await?.err())
+    let user = current_user(cx)?;
+    Ok(TimeEntry::remove(cx, user, id).await?.err())
 }

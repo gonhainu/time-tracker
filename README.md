@@ -2,12 +2,13 @@
 
 A [Topcoat](https://github.com/tokio-rs/topcoat) application that records each person's time per project, detailed enough to calculate ROI elsewhere.
 
+- `/login`: pick who you are. Every other page sends you here first, and `切り替える` in the top right corner comes back to it. While nobody is registered, it registers the first person instead, who can enter time for others.
 - `/members`: the people who record time, and whether each can enter time for others.
 - `/products`: the products that projects belong to.
 - `/projects`: projects with their product, whether their cost is capitalized as an asset, and their total time.
 - `/time`: record, edit, and delete your own time per project, or other people's if you can enter time for them. An entry shows who entered it when that is not the person it belongs to.
 
-There is no sign-in yet. You pick the current user on `/time`, and anyone can pick anyone or change who can enter time for others. Authentication belongs in [`current_user.rs`](src/features/current_user.rs).
+There is no sign-in yet. `/login` asks for no password, and anyone can pick anyone or change who can enter time for others. Authentication would replace the contents of [`login.rs`](src/app/login.rs) and how [`current_user.rs`](src/features/current_user.rs) finds the user. The other pages would stay as they are: a layer in [`app.rs`](src/app.rs) already keeps every request to them, including procedures, shards, and routes, behind it.
 
 ## Development
 
