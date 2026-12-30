@@ -3,14 +3,16 @@ mod products;
 mod projects;
 mod time;
 
+use std::net::IpAddr;
+
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     cookie::CookieLayer,
     router::{
-        RouterBuilder, RouterBuilderDiscoverExt, Slot, href, layout, module_router, page,
-        request::uri,
+        IpNet, RouterBuilder, RouterBuilderDiscoverExt, Slot, TrustedProxies, href, layout,
+        module_router, page, request::uri,
     },
     runtime::RuntimeLayer,
     tailwind,
@@ -21,6 +23,7 @@ use crate::components::{
     button::{ButtonSize, ButtonVariant, button_variants},
     card::{card, card_content, card_description, card_header, card_title},
 };
+use crate::telemetry::RequestLogLayer;
 
 /// Stylesheets for the weights of Noto Sans JP, from Fontsource.
 ///
@@ -33,17 +36,49 @@ const FONT_STYLESHEETS: [&str; 2] = [
 ];
 
 /// Builds the application's router.
+///
+/// # Panics
+///
+/// Panics if the `TRUSTED_PROXIES` environment variable is not a list of proxies. Ignoring it
+/// would log the wrong client addresses.
 pub fn router() -> RouterBuilder {
+    let proxies = std::env::var("TRUSTED_PROXIES").unwrap_or_default();
+    let proxies = trusted_proxies(&proxies)
+        .unwrap_or_else(|problem| panic!("invalid TRUSTED_PROXIES: {problem}"));
+
     // The pages and layouts of this module and its submodules, with paths derived
     // from the module tree.
     module_router!()
         // The runtime's procedures and shards, which have no place in the module tree.
         .discover()
         .assets(AssetBundle::load().unwrap())
+        .trusted_proxies(proxies)
         // Holds the current user.
         .layer(CookieLayer::new())
-        // Lets the browser runtime rerun pages; register it after other layers.
+        // Lets the browser runtime rerun pages; register it after the layers above.
         .layer(RuntimeLayer::new())
+        // Logs every request. The layer registered last runs first, so this one also covers
+        // the requests that the runtime layer answers itself.
+        .layer(RequestLogLayer)
+}
+
+/// The reverse proxies whose `X-Forwarded-For` header is believed, from a comma-separated
+/// list of addresses and networks in CIDR notation. Clients can send the header too, so an
+/// empty list trusts nobody. The error says which entry is unusable.
+pub fn trusted_proxies(list: &str) -> Result<TrustedProxies, String> {
+    let mut proxies = TrustedProxies::new();
+    for entry in list.split(',').map(str::trim) {
+        if entry.is_empty() {
+            continue;
+        }
+        // Parsed here, because `networks` panics on a string without naming the setting.
+        let network = entry
+            .parse::<IpNet>()
+            .or_else(|_| entry.parse::<IpAddr>().map(IpNet::from))
+            .map_err(|_| format!("`{entry}` is not an IP address or a CIDR network"))?;
+        proxies = proxies.networks([network]);
+    }
+    Ok(proxies)
 }
 
 #[layout]

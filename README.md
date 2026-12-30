@@ -53,6 +53,31 @@ mise exec -- topcoat dev
 
 Then open <http://127.0.0.1:3000>.
 
+### Logs
+
+The application logs to standard output, with one line per request: its method, route, client address, status, and duration. `RUST_LOG` in `.env` sets what is shown, in the [syntax of `tracing-subscriber`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), and defaults to `info`. To also see the SQL that each request runs:
+
+```sh
+RUST_LOG=info,toasty::query=debug
+```
+
+Requests for assets that succeed are logged at `debug`. The logs leave out the values passed to SQL, such as names and notes. The `toasty migration` commands do not log.
+
+Behind a reverse proxy, the client address is the proxy's. To log the one from its `X-Forwarded-For` header instead, list the addresses or networks of your proxies in `TRUSTED_PROXIES`. The header is ignored from anyone else, because clients can fake it:
+
+```sh
+TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8
+```
+
+- List every proxy that a request passes through. For an AWS Application Load Balancer (ALB), whose addresses change, list the CIDR blocks of its subnets, and keep its `X-Forwarded-For` mode at the default, `append`.
+- Nginx must pass on two headers. Without `Host`, forms sent through it can fail with a 403 that is not logged, because the application takes them for requests from another site:
+
+  ```nginx
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  ```
+- The application listens on `127.0.0.1`. If the proxy runs on another machine, set `HOST` to an address it can reach.
+
 ### Several worktrees at once
 
 Each linked [git worktree](https://git-scm.com/docs/git-worktree) gets a PostgreSQL container, data, and ports of its own, so several can run side by side. In a new worktree, skip `cp .env.example .env` and start with:
@@ -127,6 +152,7 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |
+| `src/telemetry.rs` | Logging, including the line for every request. |
 | `.claude/skills/` | Instructions that Claude Code loads only for the work they cover, such as designing screens. Some come from [the tools themselves](#agent-skills). |
 | `scripts/worktree-db.sh` | Gives each git worktree its own PostgreSQL. The `db:*` mise tasks call it. |
 | `toasty/` | The database migrations. Commit them with your code. |
