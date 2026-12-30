@@ -147,6 +147,8 @@ jobs:
       # job adds this run to it. There is no report to record when the tests did not compile.
       - name: Report the trends
         id: test-history
+        # A problem with the history must not stop the checks below.
+        continue-on-error: true
         if: ${{ !cancelled() && steps.test.outcome != 'skipped' && hashFiles('target/nextest/ci/junit.xml') != '' }}
         env:
           # A pull request runs on a merge commit, which says little later.
@@ -156,9 +158,12 @@ jobs:
         run: |
           python3 scripts/rust-test-history.py record target/nextest/ci/junit.xml > "$RUNNER_TEMP/run.json"
           echo "record=$(cat "$RUNNER_TEMP/run.json")" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/history"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           # The branch does not exist before the first run is recorded.
-          git clone -q --depth 1 --branch test-history "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$RUNNER_TEMP/history" ||
-            mkdir -p "$RUNNER_TEMP/history"
+          if [ -n "$(git ls-remote --heads "$url" test-history)" ]; then
+            git clone -q --depth 1 --branch test-history "$url" "$RUNNER_TEMP/history"
+          fi
           python3 scripts/rust-test-history.py report "$RUNNER_TEMP/history" "$RUNNER_TEMP/run.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Apply migrations to an empty database

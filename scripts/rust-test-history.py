@@ -50,10 +50,20 @@ def record(junit):
         "attempt": int(env["GITHUB_RUN_ATTEMPT"]),
         "seconds": float(root.get("time", 0)),
         "tests": [
-            {"name": case.get("name"), "result": result_of(case), "seconds": float(case.get("time", 0))}
+            {
+                "binary": case.get("classname"),
+                "name": case.get("name"),
+                "result": result_of(case),
+                "seconds": float(case.get("time", 0)),
+            }
             for case in root.iter("testcase")
         ],
     }
+
+
+def key_of(test):
+    """Tests in different binaries can have the same name."""
+    return test["name"], test.get("binary") or ""
 
 
 def is_main(run):
@@ -66,7 +76,7 @@ def times(runs):
         for test in run["tests"]:
             # The time of a failed test says little about its speed.
             if test["result"] != "fail":
-                seconds[test["name"]].append(test["seconds"])
+                seconds[key_of(test)].append(test["seconds"])
     return seconds
 
 
@@ -93,15 +103,15 @@ def time_section(runs):
 
     before, after = times(runs[:-RECENT_RUNS]), times(runs[-RECENT_RUNS:])
     slower = []
-    for name in before.keys() & after.keys():
-        old, new = median(before[name]), median(after[name])
+    for key in before.keys() & after.keys():
+        old, new = median(before[key]), median(after[key])
         if new >= old * SLOWER_RATIO and new - old >= SLOWER_SECONDS:
-            slower.append((new - old, name, old, new))
+            slower.append((new - old, key, old, new))
     if not slower:
         return text + f"直近{RECENT_RUNS}回で、それ以前より遅くなったテストはない。\n"
     text += f"直近{RECENT_RUNS}回の中央値が、それ以前より大きく増えたテスト:\n\n"
     text += "| テスト | 以前 | 直近 |\n| --- | ---: | ---: |\n"
-    for _, name, old, new in sorted(slower, reverse=True)[:MAX_ROWS]:
+    for _, (name, _), old, new in sorted(slower, reverse=True)[:MAX_ROWS]:
         text += f"| `{name}` | {old:.3f}秒 | {new:.3f}秒 |\n"
     return text
 
@@ -109,27 +119,28 @@ def time_section(runs):
 def unstable_section(runs):
     runs = runs[-UNSTABLE_RUNS:]
     count, failed, flaky = defaultdict(int), defaultdict(int), defaultdict(int)
-    # A test is also unstable when running the same commit again changes its result.
+    # A test is also unstable when "Re-run jobs" changes its result. Separate runs of one commit do
+    # not count, because a pull request is tested merged into main, which can have changed.
     results = defaultdict(set)
     for run in runs:
         for test in run["tests"]:
-            name = test["name"]
-            count[name] += 1
-            failed[name] += test["result"] == "fail"
-            flaky[name] += test["result"] == "flaky"
-            results[name, run["run"]].add(test["result"] == "fail")
+            key = key_of(test)
+            count[key] += 1
+            failed[key] += test["result"] == "fail"
+            flaky[key] += test["result"] == "flaky"
+            results[key, run["run"]].add(test["result"] == "fail")
     changed = defaultdict(int)
-    for (name, _), outcomes in results.items():
-        changed[name] += len(outcomes) > 1
+    for (key, _), outcomes in results.items():
+        changed[key] += len(outcomes) > 1
 
     text = f"\n## 不安定なテスト(PRを含む直近{len(runs)}回)\n\n"
-    unstable = [name for name in count if flaky[name] or changed[name]]
+    unstable = [key for key in count if flaky[key] or changed[key]]
     if not unstable:
         return text + "同じコードで結果が変わったテストはない。\n"
     text += "| テスト | 再試行で成功 | 再実行で変化 | 失敗 | 実行 |\n| --- | ---: | ---: | ---: | ---: |\n"
-    unstable.sort(key=lambda name: (-(flaky[name] + changed[name]) / count[name], name))
-    for name in unstable[:MAX_ROWS]:
-        text += f"| `{name}` | {flaky[name]} | {changed[name]} | {failed[name]} | {count[name]} |\n"
+    unstable.sort(key=lambda key: (-(flaky[key] + changed[key]) / count[key], key))
+    for key in unstable[:MAX_ROWS]:
+        text += f"| `{key[0]}` | {flaky[key]} | {changed[key]} | {failed[key]} | {count[key]} |\n"
     return text
 
 
