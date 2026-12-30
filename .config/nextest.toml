@@ -1,0 +1,7 @@
+# CI runs the tests with `--profile ci`. Local runs use nextest's defaults.
+[profile.ci]
+fail-fast = false
+
+# Written to target/nextest/ci/junit.xml. scripts/rust-test-report.py turns it into the report.
+[profile.ci.junit]
+path = "junit.xml"
