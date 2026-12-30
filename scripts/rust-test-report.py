@@ -16,7 +16,7 @@ from pathlib import Path
 MAX_BYTES = 100_000
 MAX_FAILURES = 15
 MAX_OUTPUT = 2_000
-# GitHub shows this many errors per step.
+# GitHub shows this many errors, and as many warnings, per step.
 MAX_ANNOTATIONS = 10
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -24,6 +24,12 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 def failure_of(case):
     failure = case.find("failure")
     return case.find("error") if failure is None else failure
+
+
+def flaky_failure_of(case):
+    """The failure of a test that passed on a retry."""
+    failure = case.find("flakyFailure")
+    return case.find("flakyError") if failure is None else failure
 
 
 def reason_of(failure):
@@ -49,11 +55,15 @@ def report(junit):
         return "# Rustのテスト\n\n❌ テストは、結果を出す前に失敗した。原因は実行ログにある。\n"
 
     root = ET.parse(junit).getroot()
-    rows, failures = [], []
+    rows, failures, flaky = [], [], 0
     for case in root.iter("testcase"):
         failure = failure_of(case)
         name = case.get("name")
-        rows.append(f"| {'✅' if failure is None else '❌'} | `{name}` | {float(case.get('time', 0)):.3f}秒 |")
+        mark = "✅" if failure is None else "❌"
+        if failure is None and flaky_failure_of(case) is not None:
+            mark = "⚠️"
+            flaky += 1
+        rows.append(f"| {mark} | `{name}` | {float(case.get('time', 0)):.3f}秒 |")
         if failure is not None:
             failures.append((name, output_block(case, failure)))
 
@@ -62,6 +72,8 @@ def report(junit):
         summary = f"❌ {total}件中{len(failures)}件が失敗した({seconds:.3f}秒)。"
     else:
         summary = f"✅ {total}件すべてが成功した({seconds:.3f}秒)。"
+    if flaky:
+        summary += f"\n\n⚠️ {flaky}件は、失敗した後の再試行で成功した。"
     text = f"# Rustのテスト\n\n{summary}\n"
 
     if failures:
@@ -87,17 +99,21 @@ def annotations(junit):
 
     lines = []
     for case in ET.parse(junit).getroot().iter("testcase"):
-        failure = failure_of(case)
+        failure, level, title = failure_of(case), "error", "失敗したテスト"
+        if failure is None:
+            failure, level, title = flaky_failure_of(case), "warning", "再試行で成功したテスト"
         if failure is None:
             continue
         reason = reason_of(failure)
-        properties = "title=" + escape(f"失敗したテスト {case.get('name')}").replace(":", "%3A").replace(",", "%2C")
+        properties = "title=" + escape(f"{title} {case.get('name')}").replace(":", "%3A").replace(",", "%2C")
         # A panic in a dependency has a path outside the repository, which GitHub cannot show.
         place = re.search(r"panicked at ([^\s:]+\.rs):(\d+):(\d+)", reason)
         if place and not place[1].startswith("/") and Path(place[1]).is_file():
             properties = f"file={place[1]},line={place[2]},col={place[3]},{properties}"
-        lines.append(f"::error {properties}::{escape(reason[:MAX_OUTPUT])}\n")
-    return "".join(lines[:MAX_ANNOTATIONS])
+        lines.append(f"::{level} {properties}::{escape(reason[:MAX_OUTPUT])}\n")
+    errors = [line for line in lines if line.startswith("::error")]
+    warnings = [line for line in lines if line.startswith("::warning")]
+    return "".join(errors[:MAX_ANNOTATIONS] + warnings[:MAX_ANNOTATIONS])
 
 
 if __name__ == "__main__":

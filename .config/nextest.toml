@@ -1,6 +1,8 @@
 # CI runs the tests with `--profile ci`. Local runs use nextest's defaults.
 [profile.ci]
 fail-fast = false
+# A test that passes on a retry counts as passed, and the report marks it as unstable.
+retries = 2
 
 # Written to target/nextest/ci/junit.xml. scripts/rust-test-report.py turns it into the report.
 [profile.ci.junit]

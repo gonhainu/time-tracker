@@ -111,6 +111,24 @@ mise exec -- cargo nextest run --locked --profile ci
 python3 scripts/rust-test-report.py target/nextest/ci/junit.xml
 ```
 
+#### Trends
+
+CI retries a failed test twice. One that then passes does not fail the run, but the report marks it with ⚠️ and a warning annotation.
+
+Every run on `main` and on pull requests, except those from forks and Dependabot, adds one line of JSON to `rust/<month>.jsonl` in the [`test-history`](../../tree/test-history) branch: the commit, and the result and time of each test. The summary page of each `ci.yml` run compares it with the earlier ones, using [`rust-test-history.py`](scripts/rust-test-history.py):
+
+- the time all tests took over the last 30 runs on `main`, and the tests that became slower
+- the tests whose result changed without a change to the code in the last 200 runs, including pull requests
+
+To analyze the records in another way, check out the branch elsewhere:
+
+```sh
+git fetch origin test-history
+git worktree add ../test-history test-history
+```
+
+The branch shares no history with `main`. Do not merge or delete it.
+
 The jobs that build the application run on Arm runners (`ubuntu-26.04-arm`) and use the stable Rust that ships with the runner image. It can be a few weeks older than the one mise installs, so the newest Clippy lints may show up locally first.
 
 `actions.lock` pins every action the workflows use to a commit. Do not edit it by hand. After adding a workflow or changing a `uses:`, regenerate it with [gh-actions-lock](https://github.com/github/gh-actions-lock) and commit the result:

@@ -66,6 +66,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       test-report: ${{ steps.test-report.outputs.markdown }}
+      test-record: ${{ steps.test-history.outputs.record }}
 
     env:
       DATABASE_URL: postgres://time_tracker:local_password@localhost:5432/time_tracker
@@ -142,6 +143,24 @@ jobs:
           # Shows each failed test on its line of code in the pull request.
           python3 scripts/rust-test-report.py --annotations target/nextest/ci/junit.xml
 
+      # Compares this run with the earlier ones in the test-history branch. The record-test-history
+      # job adds this run to it. There is no report to record when the tests did not compile.
+      - name: Report the trends
+        id: test-history
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && hashFiles('target/nextest/ci/junit.xml') != '' }}
+        env:
+          # A pull request runs on a merge commit, which says little later.
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          python3 scripts/rust-test-history.py record target/nextest/ci/junit.xml > "$RUNNER_TEMP/run.json"
+          echo "record=$(cat "$RUNNER_TEMP/run.json")" >> "$GITHUB_OUTPUT"
+          # The branch does not exist before the first run is recorded.
+          git clone -q --depth 1 --branch test-history "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$RUNNER_TEMP/history" ||
+            mkdir -p "$RUNNER_TEMP/history"
+          python3 scripts/rust-test-history.py report "$RUNNER_TEMP/history" "$RUNNER_TEMP/run.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Apply migrations to an empty database
         run: cargo run --locked -- toasty migration apply
 
@@ -188,3 +207,47 @@ jobs:
           fi
           printf '%s\n\n[実行ログ](%s)\n' "$REPORT" "$RUN_URL" |
             gh pr-artifact publish "$PULL_REQUEST" --name Rustテストレポート --body-file - --commit "$HEAD_SHA"
+
+  # Adds this run to the test-history branch, also when tests fail. This is a job of its own for
+  # the same reason as the one above, so it does not check out or run the repository's code.
+  record-test-history:
+    needs: check
+    if: >-
+      !cancelled() &&
+      needs.check.outputs.test-record != '' &&
+      (github.event_name == 'push' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'))
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Record the results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORD: ${{ needs.check.outputs.test-record }}
+        run: |
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          # Another run can push in between, so start again from the branch when a push is rejected.
+          for attempt in 1 2 3 4 5; do
+            rm -rf history
+            if ! git clone -q --depth 1 --branch test-history "$url" history; then
+              git init -q --initial-branch test-history history
+              git -C history remote add origin "$url"
+            fi
+            mkdir -p history/rust
+            printf '%s\n' "$RECORD" >> "history/rust/$(date -u +%Y-%m).jsonl"
+            git -C history add rust
+            git -C history commit -q -m "Record run $GITHUB_RUN_ID"
+            if git -C history push -q origin test-history; then
+              exit 0
+            fi
+            sleep $((attempt * 2))
+          done
+          echo "::error::The results could not be pushed to the test-history branch."
+          exit 1
