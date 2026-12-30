@@ -55,13 +55,19 @@ Then open <http://127.0.0.1:3000>.
 
 ### Logs
 
-The application logs to standard output, with one line per request: its method, route, status, and duration. `RUST_LOG` in `.env` sets what is shown, in the [syntax of `tracing-subscriber`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), and defaults to `info`. To also see the SQL that each request runs:
+The application logs to standard output, with one line per request: its method, route, client address, status, and duration. `RUST_LOG` in `.env` sets what is shown, in the [syntax of `tracing-subscriber`](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), and defaults to `info`. To also see the SQL that each request runs:
 
 ```sh
 RUST_LOG=info,toasty::query=debug
 ```
 
 Requests for assets that succeed are logged at `debug`. The logs leave out the values passed to SQL, such as names and notes. The `toasty migration` commands do not log.
+
+Behind a reverse proxy, the client address is the proxy's. To log the one from its `X-Forwarded-For` header instead, list the addresses or networks of your proxies in `TRUSTED_PROXIES`. The header is ignored from anyone else, because clients can fake it:
+
+```sh
+TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8
+```
 
 ### Several worktrees at once
 

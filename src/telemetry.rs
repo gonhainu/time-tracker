@@ -12,7 +12,7 @@ use topcoat::{
     router::{
         Body, Layer, LayerFuture, Next, Path, StatusCode,
         error::RewriteError,
-        request::{method, uri},
+        request::{client_ip, method, uri},
         response::{IntoResponse, Response},
         try_endpoint,
     },
@@ -102,8 +102,9 @@ fn first_line(text: &str) -> &str {
     text.lines().next().unwrap_or_default()
 }
 
-/// Logs the method, path, status, and duration of every request, and puts everything logged
-/// while handling it in the same span.
+/// Logs the method, path, client address, status, and duration of every request, and puts everything logged
+/// while handling it in the same span. The duration ends when the response is ready, before
+/// its body is sent.
 ///
 /// Register it last, so it runs outside the other layers. Requests that never reach the
 /// layers are not logged: Topcoat rejects cross-origin ones before them.
@@ -125,7 +126,12 @@ impl Layer for RequestLogLayer {
         };
         // At the `error` level, so that a filter that shows only errors still shows which
         // request they belong to.
-        let span = error_span!("request", method = %method(cx), path);
+        let span = error_span!(
+            "request",
+            method = %method(cx),
+            path,
+            client_ip = client_ip(cx).map(tracing::field::display),
+        );
         Box::pin(
             async move {
                 let mut log = RequestLog::start(path.starts_with(ASSETS));
@@ -209,14 +215,15 @@ fn error_status(cx: &Cx, error: &Error) -> StatusCode {
         })
 }
 
-/// Joins the first line of `error` and of each of its causes. Skips a cause that the text
-/// already contains, because Toasty's errors include their causes.
+/// Joins the first line of `error` and of each of its causes. Skips a cause that is already
+/// one of the joined parts, because Toasty's errors include their causes.
 fn describe(error: &Error) -> String {
     let mut text = String::new();
     for cause in error.chain() {
         let cause = cause.to_string();
         let cause = first_line(&cause);
-        if !text.contains(cause) {
+        // Compares whole parts: "timeout" is not in "timeout waiting for server".
+        if !format!(": {text}: ").contains(&format!(": {cause}: ")) {
             if !text.is_empty() {
                 text.push_str(": ");
             }
@@ -236,13 +243,14 @@ mod tests {
     };
 
     use topcoat::router::{
-        Router,
+        RemoteAddr, Router,
         error::{SeeOther, bad_request, rewrite, see_other, service_unavailable},
         request::Request,
         route,
     };
 
     use super::*;
+    use crate::app::trusted_proxies;
 
     /// Collects what is logged.
     #[derive(Clone, Default)]
@@ -388,6 +396,53 @@ mod tests {
         assert!(!lines.concat().contains("secret"));
     }
 
+    /// Requests a page from 127.0.0.1 with an `X-Forwarded-For` header, and returns the
+    /// client address in the log when the proxies in `trusted` are trusted. The page rewrites
+    /// the request, as the runtime does to rerun a page.
+    fn logged_client(trusted: &str, forwarded: &str) -> String {
+        let lines = logged("info", || {
+            let router = Router::builder()
+                .route(rewritten)
+                .route(item)
+                .trusted_proxies(trusted_proxies(trusted).unwrap())
+                .layer(RequestLogLayer)
+                .build();
+            let mut request = get("/test/rewrite");
+            let peer = RemoteAddr("127.0.0.1:4000".parse().unwrap());
+            request.extensions_mut().insert(peer);
+            let headers = request.headers_mut();
+            headers.insert("x-forwarded-for", forwarded.parse().unwrap());
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap();
+            runtime.block_on(router.handle(request));
+        });
+        let (_, client) = lines.last().unwrap().split_once("client_ip=").unwrap();
+        client.split_once('}').unwrap().0.to_owned()
+    }
+
+    #[test]
+    fn the_client_address_comes_from_trusted_proxies_only() {
+        assert_eq!(logged_client("", "203.0.113.9"), "127.0.0.1");
+        assert_eq!(logged_client("10.0.0.0/8", "203.0.113.9"), "127.0.0.1");
+
+        let trusted = "127.0.0.1, 10.0.0.0/8";
+        assert_eq!(logged_client(trusted, "203.0.113.9"), "203.0.113.9");
+        // The client sent the first address itself; the proxies added the others.
+        let forwarded = "198.51.100.1, 203.0.113.9, 10.0.0.2";
+        assert_eq!(logged_client(trusted, forwarded), "203.0.113.9");
+        assert_eq!(logged_client(trusted, "2001:db8::1"), "2001:db8::1");
+    }
+
+    #[test]
+    fn an_unusable_proxy_is_reported() {
+        for entry in ["proxy", "10.0.0.0/33", "10.0.0.0/", "10.0.0.0/+8"] {
+            let error = trusted_proxies(&format!("127.0.0.1,{entry}")).unwrap_err();
+            assert!(error.contains(&format!("`{entry}`")), "{error}");
+        }
+        assert!(trusted_proxies("::1, fd00::/8,").is_ok());
+    }
+
     #[test]
     fn errors_that_are_not_failures_keep_their_status_and_level() {
         assert_line("/test/redirect-ok", "INFO", "/test/redirect-ok", 303);
@@ -404,6 +459,15 @@ mod tests {
             "{line}"
         );
         assert_line("/test/unavailable", "ERROR", "/test/unavailable", 503);
+    }
+
+    #[test]
+    fn causes_are_listed_once_and_none_is_lost() {
+        let timeout = Error::msg("timeout").context("timeout waiting for server");
+        assert_eq!(describe(&timeout), "timeout waiting for server: timeout");
+
+        let error = toasty::Error::driver_operation_failed(DuplicateName);
+        assert_eq!(describe(&error.into()), "ERROR: duplicate key");
     }
 
     #[test]
