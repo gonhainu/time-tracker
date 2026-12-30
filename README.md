@@ -104,7 +104,7 @@ mise exec -- cargo nextest run --locked
 
 The tests run on [cargo-nextest](https://nexte.st), which `mise install` installs at the version in [`mise.toml`](mise.toml). CI downloads the same version and verifies it against the checksum in `ci.yml`, so change both together. nextest does not run doctests.
 
-CI writes a report with the result and time of every test, and the output of those that failed. It is on the summary page of every `ci.yml` run, and on pull requests also in the **Artifacts** tab as `Rustテストレポート`, [like the E2E results](#results-on-pull-requests). [`rust-test-report.py`](scripts/rust-test-report.py) builds it from the JUnit XML that nextest's `ci` profile writes. To see it locally:
+CI writes a report with the result and time of every test, and the output of those that failed. It is on the summary page of every `ci.yml` run, and on pull requests also in the **Artifacts** tab as `Rustテストレポート`, [like the E2E results](#results-on-pull-requests). A failed test also appears as an annotation on the line where it panicked, up to 10 per run. [`rust-test-report.py`](scripts/rust-test-report.py) builds it from the JUnit XML that nextest's `ci` profile writes. To see it locally:
 
 ```sh
 mise exec -- cargo nextest run --locked --profile ci

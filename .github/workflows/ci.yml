@@ -139,6 +139,8 @@ jobs:
           cat "$RUNNER_TEMP/test-report.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="$(uuidgen)"
           { echo "markdown<<$delimiter"; cat "$RUNNER_TEMP/test-report.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          # Shows each failed test on its line of code in the pull request.
+          python3 scripts/rust-test-report.py --annotations target/nextest/ci/junit.xml
 
       - name: Apply migrations to an empty database
         run: cargo run --locked -- toasty migration apply
