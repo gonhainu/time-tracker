@@ -95,6 +95,8 @@ test.describe('login', () => {
     await logIn(app, screen, '佐藤');
     await app.open('/products');
     await screen.getByRole('heading', 'プロダクト').waitFor();
+    await screen.getByRole('button', '登録する').tap();
+    await screen.getByLabel('プロダクト名').waitFor();
     await browser.clearCookies();
     await screen.getByLabel('プロダクト名').fill('会計システム');
     const [response] = await Promise.all([

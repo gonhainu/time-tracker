@@ -5,7 +5,7 @@ A [Topcoat](https://github.com/tokio-rs/topcoat) application that records each p
 - `/login`: pick who you are. Every other page sends you here first, and `切り替える` in the top right corner comes back to it. While nobody is registered, it registers the first person instead, who can enter time for others.
 - `/members`: the people who record time, and whether each can enter time for others.
 - `/products`: the products that projects belong to.
-- `/projects`: projects with their product, whether their cost is capitalized as an asset, and their total time.
+- `/projects`: projects with their number, product, whether their cost is capitalized as an asset, and their total time. The number is the id in the database, and finds the project on `/time`. Changing whether the cost of a project with time is capitalized warns that past time is affected too.
 - `/time`: a calendar of one month with the time per project and day, and below it a table to enter the chosen day's time. The table lists what is recorded on the day, then the five projects used last. All changed rows are saved together, or none if one is wrong or somebody else changed it meanwhile. If you can enter time for others, choose whose time to show; an entry names who saved it when that is not the person it belongs to. The day and the person are in the URL.
 - `/export`: everyone's total time in a period, with what to check before passing it on, and two CSV files of the same period. One has a row per entry, the other a row per person, including those without time. Both hold minutes. Text that a spreadsheet would run as a formula starts with a `'`. Only people who can enter time for others can open it or download the files.
 
@@ -158,6 +158,7 @@ The workflow needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN`, which `claud
 | Path | Contents |
 | --- | --- |
 | `src/app.rs`, `src/app/` | The route tree: the router, layouts, pages, and routes. |
+| `src/app/*/*.js` | Browser code of single pages, for what Topcoat's runtime does not cover. The server renders the markup and checks every input. |
 | `src/features.rs`, `src/features/` | Everything one feature owns, such as its data and business rules. |
 | `src/components.rs`, `src/components/` | Shared UI components that belong to no single feature. |
 | `src/db.rs` | The database connection. |

@@ -4,130 +4,131 @@ use topcoat::{
     metadata::Metadata,
     router::page,
     runtime::{Event, Signal, procedure, shard, signal},
-    view::{View, attributes, view},
+    view::{View, attributes, component, view},
 };
 
 use super::page_shell;
-use crate::components::button::{ButtonSize, ButtonVariant, button};
+use super::registration::{NEW, ROW_BUTTON, delete_dialog, form_end, list_failure};
+use crate::components::button::{ButtonVariant, button};
 use crate::components::field::field;
 use crate::components::input::input;
 use crate::components::table::table;
+use crate::features::current_user::current_user;
 use crate::features::member::Member;
 
 #[page(with(Metadata::new().title("メンバー | 工数管理")))]
 pub async fn page(cx: &Cx) -> Result<impl View> {
-    // The member being edited, or 0 for a new one. Ids start at 1.
-    let editing = signal(cx, || 0u64);
-    let name = signal(cx, String::new);
-    let proxy = signal(cx, || false);
-    let error = signal(cx, String::new);
-    // Increased after every change, so the table renders again.
+    // Increased after every change, so the list renders again.
     let revision = signal(cx, || 0u32);
+    // What the dialog asks about, and why it cannot be deleted.
+    let target = signal(cx, || 0u64);
+    let target_name = signal(cx, String::new);
+    let refusal = signal(cx, String::new);
+    let own_id = current_user(cx)?.id;
 
     Ok(view! {
         page_shell(
             title: "メンバー",
-            <form
-                class="mt-8 grid gap-6"
-                @submit=$(async |e: Event| {
-                    e.prevent_default();
-                    let problem = save_member(editing.get(), name.get(), proxy.get()).await;
-                    if problem.is_some() {
-                        error.set(problem.unwrap());
-                    } else {
-                        error.set("".to_owned());
-                        editing.set(0u64);
-                        name.set("".to_owned());
-                        proxy.set(false);
-                        revision.increment();
-                    }
-                })
-            >
-                field(
-                    id: "name",
-                    label: "名前",
-                    required: true,
-                    input(
-                        attrs: attributes! {
-                            id="name"
-                            type="text"
-                            name="name"
-                            required=""
-                            :value=$(name.get())
-                            @input=$(|e: Event| name.set(e.target.value))
-                        }
-                    )
-                )
-                <label class="flex w-fit items-center gap-2 py-2">
-                    <input
-                        type="checkbox"
-                        name="can_enter_for_others"
-                        class="size-6 shrink-0 accent-primary focus-indicator"
-                        :checked=$(proxy.get())
-                        @change=$(|e: Event| proxy.set(e.target.checked))
-                    >
-                    "他の人の工数を代理で入力できる"
-                </label>
-                <p class="error-text" role="alert" :hidden=$(error.get().is_empty())>
-                    $(error.get())
-                </p>
-                <div class="flex gap-2">
-                    button(
-                        attrs: attributes! { type="submit" },
-                        $(if editing.get() == 0u64 {
-                            "登録"
-                        } else {
-                            "修正を保存"
+            list_failure()
+            member_list(
+                revision: revision.clone(),
+                target: target.clone(),
+                target_name: target_name.clone(),
+                refusal: refusal.clone()
+            )
+            delete_dialog(
+                title: "このメンバーを削除しますか",
+                name: target_name,
+                refusal: refusal.clone(),
+                button(
+                    variant: ButtonVariant::Destructive,
+                    attrs: attributes! {
+                        type="button"
+                        :hidden=$(!refusal.get().is_empty())
+                        @click=$(async |_e: Event| {
+                            let problem = remove_member(target.get()).await;
+                            if problem.is_some() {
+                                refusal.set(problem.unwrap());
+                            } else {
+                                if target.get() == own_id {
+                                    raw!("location.reload()", ());
+                                } else {
+                                    revision.increment();
+                                    // Last, because the code that follows raw JavaScript is taken for a call.
+                                    raw!("document.querySelector('#delete').close()", ());
+                                }
+                            }
                         })
-                    )
-                    button(
-                        variant: ButtonVariant::Outline,
-                        attrs: attributes! {
-                            type="button"
-                            :hidden=$(editing.get() == 0u64)
-                            @click=$(|_e: Event| {
-                                editing.set(0u64);
-                                name.set("".to_owned());
-                                proxy.set(false);
-                                error.set("".to_owned());
-                            })
-                        },
-                        "修正をやめる"
-                    )
-                </div>
-            </form>
-            member_table(
-                revision: revision,
-                editing: editing.clone(),
-                name: name.clone(),
-                proxy: proxy.clone(),
-                error: error
+                    },
+                    "削除する"
+                )
             )
         )
     })
 }
 
-/// Every member, rendered on the server again whenever `revision` changes. The other
-/// signals are the form's.
+/// The button or form for a new member, and every member. Rendered on the server again whenever
+/// `revision` or `editing` changes.
 #[shard]
-pub async fn member_table(
+pub async fn member_list(
     cx: &Cx,
     revision: Signal<u32>,
-    editing: Signal<u64>,
-    name: Signal<String>,
-    proxy: Signal<bool>,
-    error: Signal<String>,
+    target: Signal<u64>,
+    target_name: Signal<String>,
+    refusal: Signal<String>,
 ) -> Result<impl View> {
-    // Reading the revision on the server makes the table depend on it.
+    // Which form is open. See `NEW`.
+    let editing = signal(cx, String::new);
+    let name = signal(cx, String::new);
+    let proxy = signal(cx, || false);
+    let error = signal(cx, String::new);
+    // Reading these on the server makes the list depend on them.
     let _ = revision.get();
+    let open = editing.get();
     let members = Member::list(cx).await?;
+    let own_id = current_user(cx)?.id;
 
     Ok(view! {
+        <div class="mt-6">
+            if open == NEW {
+                <section
+                    class="rounded-8 border border-border p-4 sm:p-6"
+                    aria-labelledby="new-heading"
+                >
+                    <h2 id="new-heading" class="mb-4 text-std-20B-150">
+                        "メンバーを登録する"
+                    </h2>
+                    member_form(
+                        id: 0,
+                        is_self: false,
+                        revision: revision.clone(),
+                        editing: editing.clone(),
+                        name: name.clone(),
+                        proxy: proxy.clone(),
+                        error: error.clone()
+                    )
+                </section>
+            } else {
+                button(
+                    attrs: attributes! {
+                        id="register"
+                        type="button"
+                        @click=$(|_e: Event| {
+                            name.set("".to_owned());
+                            proxy.set(false);
+                            error.set("".to_owned());
+                            editing.set("new".to_owned());
+                        })
+                    },
+                    "登録する"
+                )
+            }
+        </div>
         if members.is_empty() {
-            <p class="mt-8">"まだメンバーがいません。"</p>
+            <p class="mt-6">"まだメンバーの登録がありません。"</p>
         } else {
             table(
-                attrs: attributes! { class="mt-8" },
+                attrs: attributes! { class="mt-6" },
                 <thead>
                     <tr>
                         <th scope="col">"メンバー"</th>
@@ -139,55 +140,141 @@ pub async fn member_table(
                     for member in members {
                         // Browser code can only capture plain values.
                         let id = member.id;
+                        let key = id.to_string();
                         let member_name = member.name.clone();
                         let member_proxy = member.can_enter_for_others;
-                        <tr id=(format!("member-{id}"))>
-                            <td>(&member_name)</td>
-                            <td>
-                                (if member_proxy { "できる" } else { "できない" })
-                            </td>
-                            <td class="text-right whitespace-nowrap">
-                                button(
-                                    variant: ButtonVariant::Outline,
-                                    size: ButtonSize::Sm,
-                                    attrs: attributes! {
-                                        type="button"
-                                        @click=$(|_e: Event| {
-                                            editing.set(id);
-                                            name.set(member_name);
-                                            proxy.set(member_proxy);
-                                            error.set("".to_owned());
-                                        })
-                                    },
-                                    "修正"
-                                )
-                                " "
-                                button(
-                                    variant: ButtonVariant::Ghost,
-                                    size: ButtonSize::Sm,
-                                    attrs: attributes! {
-                                        type="button"
-                                        @click=$(async |_e: Event| {
-                                            let problem = remove_member(id).await;
-                                            if problem.is_some() {
-                                                error.set(problem.unwrap());
-                                            } else {
+                        if open == key {
+                            <tr id=(format!("member-{id}-form"))>
+                                <td colspan="3" class="py-5!">
+                                    member_form(
+                                        id: id,
+                                        is_self: id == own_id,
+                                        revision: revision.clone(),
+                                        editing: editing.clone(),
+                                        name: name.clone(),
+                                        proxy: proxy.clone(),
+                                        error: error.clone()
+                                    )
+                                </td>
+                            </tr>
+                        } else {
+                            let deleted_name = member.name.clone();
+                            <tr id=(format!("member-{id}"))>
+                                <td class="max-sm:font-bold">(&member.name)</td>
+                                <td data-label="代理入力">
+                                    (if member_proxy { "できる" } else { "できない" })
+                                </td>
+                                <td class="sm:text-right whitespace-nowrap">
+                                    button(
+                                        variant: ButtonVariant::Outline,
+                                        size: ROW_BUTTON,
+                                        attrs: attributes! {
+                                            id=(format!("edit-{id}"))
+                                            type="button"
+                                            @click=$(|_e: Event| {
+                                                name.set(member_name);
+                                                proxy.set(member_proxy);
                                                 error.set("".to_owned());
-                                                if editing.get() == id {
-                                                    editing.set(0u64);
-                                                }
-                                                revision.increment();
-                                            }
-                                        })
-                                    },
-                                    "削除"
-                                )
-                            </td>
-                        </tr>
+                                                editing.set(key);
+                                            })
+                                        },
+                                        "修正"
+                                    )
+                                    " "
+                                    button(
+                                        variant: ButtonVariant::Ghost,
+                                        size: ROW_BUTTON,
+                                        attrs: attributes! {
+                                            type="button"
+                                            data-dialog="open"
+                                            @click=$(|_e: Event| {
+                                                target.set(id);
+                                                target_name.set(deleted_name);
+                                                refusal.set("".to_owned());
+                                            })
+                                        },
+                                        "削除"
+                                    )
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             )
         }
+    })
+}
+
+/// The form for a member, or for a new one if `id` is 0.
+#[component]
+async fn member_form(
+    cx: &Cx,
+    id: u64,
+    is_self: bool,
+    revision: Signal<u32>,
+    editing: Signal<String>,
+    name: Signal<String>,
+    proxy: Signal<bool>,
+    error: Signal<String>,
+) -> Result<impl View> {
+    Ok(view! {
+        <form
+            class="grid gap-6"
+            autocomplete="off"
+            @submit=$(async |e: Event| {
+                e.prevent_default();
+                let problem = save_member(id, name.get(), proxy.get()).await;
+                if problem.is_some() {
+                    error.set(problem.unwrap());
+                } else {
+                    if is_self {
+                        // The name and the menu above the list can change too.
+                        raw!("location.reload()", ());
+                    } else {
+                        editing.set("".to_owned());
+                        revision.increment();
+                    }
+                }
+            })
+        >
+            field(
+                id: "name",
+                label: "名前",
+                required: true,
+                input(
+                    attrs: attributes! {
+                        id="name"
+                        type="text"
+                        name="name"
+                        required=""
+                        data-focus=""
+                        aria-describedby="form-error"
+                        :aria-invalid=$(if error.get().is_empty() {
+                            "false"
+                        } else {
+                            "true"
+                        })
+                        :value=$(name.get())
+                        @input=$(|e: Event| name.set(e.target.value))
+                    }
+                )
+            )
+            <label class="flex w-fit items-center gap-2 py-2">
+                <input
+                    type="checkbox"
+                    name="can_enter_for_others"
+                    class="size-6 shrink-0 accent-primary focus-indicator"
+                    :checked=$(proxy.get())
+                    @change=$(|e: Event| proxy.set(e.target.checked))
+                >
+                "他の人の工数を代理で入力できる"
+            </label>
+            form_end(
+                submit: if id == 0 { "登録" } else { "保存" },
+                editing: editing.clone(),
+                error: error.clone()
+            )
+        </form>
     })
 }
 

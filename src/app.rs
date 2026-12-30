@@ -3,6 +3,7 @@ mod login;
 mod members;
 mod products;
 mod projects;
+mod registration;
 mod time;
 
 use std::net::IpAddr;

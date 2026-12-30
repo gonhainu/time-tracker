@@ -129,6 +129,50 @@ const shots: Shot[] = [
     prepare: (screen) => screen.getByRole('cell', '2:15').waitFor(),
   },
   {
+    file: 'projects-new',
+    title: 'プロジェクト(登録)',
+    path: '/projects',
+    prepare: async (screen) => {
+      await screen.getByRole('button', '登録する').tap();
+      await screen.getByLabel('プロジェクト名').waitFor();
+    },
+  },
+  {
+    file: 'projects-edit',
+    title: 'プロジェクト(工数があるプロジェクトの区分を変えるとき)',
+    path: '/projects',
+    prepare: async (screen) => {
+      await screen
+        .getByRole('row')
+        .filter({ hasText: '月次締め' })
+        .getByRole('button', '修正')
+        .tap();
+      await screen.getByLabel('資産計上').selectOption('対象外');
+      await screen.getByText(/^このプロジェクトには/).waitFor();
+    },
+  },
+  {
+    file: 'projects-delete',
+    title: 'プロジェクト(削除できないとき)',
+    path: '/projects',
+    prepare: async (screen) => {
+      await screen
+        .getByRole('row')
+        .filter({ hasText: '月次締め' })
+        .getByRole('button', '削除')
+        .tap();
+      await screen.getByRole('button', '削除する').tap();
+      await screen.getByText(/削除できません。$/).waitFor();
+    },
+  },
+  {
+    file: 'projects-narrow',
+    title: 'プロジェクト(狭い画面)',
+    path: '/projects',
+    width: 390,
+    prepare: (screen) => screen.getByRole('cell', /2:15$/).waitFor(),
+  },
+  {
     file: 'products',
     title: 'プロダクト',
     path: '/products',
