@@ -2,14 +2,14 @@
 
 A [Topcoat](https://github.com/tokio-rs/topcoat) application that records each person's time per project, detailed enough to calculate ROI elsewhere.
 
-- `/login`: pick who you are. Every other page sends you here first, and `切り替える` in the top right corner comes back to it. While nobody is registered, it registers the first person instead, who can enter time for others.
+- `/login`: sign in with Microsoft Entra ID if it is [configured](#signing-in-with-microsoft-entra-id). Otherwise, pick who you are. Every other page sends you here first, and `切り替える` in the top right corner comes back to it. While nobody is registered, it registers the first person instead, who can enter time for others.
 - `/members`: the people who record time, and whether each can enter time for others.
 - `/products`: the products that projects belong to.
 - `/projects`: projects with their number, product, whether their cost is capitalized as an asset, and their total time. The number is the id in the database, and finds the project on `/time`. Changing whether the cost of a project with time is capitalized warns that past time is affected too.
 - `/time`: a calendar of one month with the time per project and day, and below it a table to enter the chosen day's time. The table lists what is recorded on the day, then the five projects used last. There is no button to save: a row is recorded when you leave it or press Enter, and one that cannot be recorded says why and does not hold up the others. A changed or deleted entry can be brought back until you leave the page. If somebody else changed an entry meanwhile, the row asks whose values to keep. Leaving for another day, person, or page records the row you are in, and asks only if something could not be recorded. If you can enter time for others, choose whose time to show; an entry names who saved it when that is not the person it belongs to. The day and the person are in the URL.
 - `/export`: everyone's total time in a period, with what to check before passing it on, and two CSV files of the same period. One has a row per entry, the other a row per person, including those without time. Both hold minutes. Text that a spreadsheet would run as a formula starts with a `'`. Only people who can enter time for others can open it or download the files.
 
-There is no sign-in yet. `/login` asks for no password, and anyone can pick anyone or change who can enter time for others. Authentication would replace the contents of [`login.rs`](src/app/login.rs) and how [`current_user.rs`](src/features/current_user.rs) finds the user. The other pages would stay as they are: a layer in [`app.rs`](src/app.rs) already keeps every request to them, including procedures, shards, and routes, behind it.
+Without Entra ID configured there is no sign-in: `/login` asks for no password, and anyone can pick anyone. Either way, everyone who gets in can change who can enter time for others. A layer in [`app.rs`](src/app.rs) keeps every request to the other pages, including procedures, shards, and routes, behind the login page, and [`current_user.rs`](src/features/current_user.rs) finds the user.
 
 ## Development
 
@@ -79,6 +79,25 @@ TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   ```
 - The application listens on `127.0.0.1`. If the proxy runs on another machine, set `HOST` to an address it can reach.
+
+### Signing in with Microsoft Entra ID
+
+Without configuration, anyone can pick any member on the login page. To sign in instead, register a single-tenant application in Entra ID with a client secret and a redirect URI of the type Web, and set all of these in `.env`:
+
+```sh
+ENTRA_TENANT_ID=...
+ENTRA_CLIENT_ID=...
+ENTRA_CLIENT_SECRET=...
+ENTRA_REDIRECT_URL=http://localhost:3000/auth/callback
+```
+
+- `ENTRA_REDIRECT_URL` must match the registered URI, and its port must be the application's `PORT`. Open the application at the same host, `localhost`, because the browser keeps the cookies of `127.0.0.1` apart.
+- With only some of them set, the application does not start.
+- Session cookies are `Secure`. Chromium accepts them from `localhost` without HTTPS, but not every browser does.
+- The first sign-in registers a member with the name from Entra ID. If a member already has that name, the sign-in fails, because it may be somebody else. There is no way yet to connect members who were registered by hand to their accounts.
+- Signing out ends the session here, not the one at Microsoft. Sessions last 12 hours, also for someone who was removed from the tenant in the meantime.
+
+The E2E tests in `e2e/tests-entra` run against a stand-in for Entra ID.
 
 ### Several worktrees at once
 
@@ -228,12 +247,12 @@ mise exec -- pnpm --dir e2e run format
 
 [`e2e.yml`](.github/workflows/e2e.yml) attaches these to every pull request as [pull request artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Later pushes add a version to the same artifact.
 
-- `E2Eレポート`: an HTML page with the result and the steps of every test, also when the run fails. Each failed test shows the screen when it failed. When many failures make the page larger than 3 MB, one without images takes its place; the run's `e2e-report` artifact has both.
-- `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, the root `package.json`, or `screens.e2e.ts`) and the tests pass.
+- `E2Eレポート`: an HTML page with the result and the steps of every test, also when the run fails. Each failed test shows the screen when it failed. GitHub refuses large pages, so above 1 MB one without images takes its place, or a list of the tests with their results if that is too large as well. The run's `e2e-report` artifact has the full page.
+- `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, the root `package.json`, or `tests/screens.e2e.ts`) and the tests pass.
 
 Open the pull request's **Artifacts** tab to see them. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks and Dependabot are skipped, because their token cannot publish.
 
-[`screens.e2e.ts`](e2e/tests/screens.e2e.ts) lists the screens and the data they show. Running the tests locally writes the same images to `e2e/.e2e/screens`.
+[`screens.e2e.ts`](e2e/tests/screens.e2e.ts) lists the screens and the data they show, except those of signing in, which are in [`tests-entra`](e2e/tests-entra/screens.e2e.ts). Running the tests locally writes the same images to `e2e/.e2e/screens`.
 
 ### Failures
 

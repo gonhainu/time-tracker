@@ -1,12 +1,11 @@
 //! Who is using the application.
 //!
-//! The prototype has no sign-in, so a cookie holds the id of whichever member the browser
-//! picked on the login page. The layer in `app` calls [`identify`] once for every request and
-//! turns away the ones without a user, so everything behind it takes the member that
-//! [`current_user`] returns.
+//! The layer in `app` calls [`identify`] once for every request and turns away the ones
+//! without a user, so everything behind it takes the member that [`current_user`] returns.
 //!
-//! To add authentication, find the member from its session in [`identify`], and replace
-//! [`choose`] and the contents of the login page.
+//! With Microsoft Entra ID configured, the user is the member of the browser's session, which
+//! starts by signing in. Without it, a cookie holds the id of whichever member the browser
+//! picked on the login page, and nobody checks who that is.
 
 use topcoat::{
     Result,
@@ -15,7 +14,7 @@ use topcoat::{
     router::error::unauthorized,
 };
 
-use super::member::Member;
+use super::{entra::Entra, member::Member, session};
 use crate::db::db;
 
 const COOKIE: &str = "current_member";
@@ -25,9 +24,13 @@ const COOKIE: &str = "current_member";
 #[derive(Debug)]
 pub struct CurrentUser(pub Member);
 
-/// Finds the member who is using the application, or `None` if none is picked or the picked
-/// one no longer exists.
+/// Finds the member who is using the application, or `None` if nobody is signed in, or if
+/// none is picked or the picked one no longer exists.
 pub async fn identify(cx: &Cx) -> Result<Option<Member>> {
+    // The cookie of the picked member is ignored here, because anyone can write it.
+    if Entra::get(cx).is_some() {
+        return session::member(cx).await;
+    }
     let id = cookies(cx)
         .get(COOKIE)
         .and_then(|cookie| cookie.value().parse::<u64>().ok());
@@ -46,7 +49,8 @@ pub fn current_user(cx: &Cx) -> Result<&Member> {
     }
 }
 
-/// Makes the member with the given id the current user, without checking who asks.
+/// Makes the member with the given id the current user, without checking who asks. It has
+/// no effect with Microsoft Entra ID configured.
 pub fn choose(cx: &Cx, id: u64) {
     cookies(cx).add(
         Cookie::build((COOKIE, id.to_string()))

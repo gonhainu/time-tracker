@@ -174,11 +174,23 @@ jobs:
             report=report/failed.html
             printf '<!DOCTYPE html><meta charset="utf-8"><p>E2Eテストは、結果を出す前に失敗した。実行ログ: <a href="%s">%s</a></p>\n' \
               "$RUN_URL" "$RUN_URL" > "$report"
-          # GitHub does not document a size limit, but uploads above about 4 MB are reported to
-          # fail and to break the Artifacts tab.
-          elif [ "$(stat -c %s "$report")" -gt 3000000 ]; then
-            echo "::notice::The report is too large to attach with its screenshots. They are in the e2e-report artifact of this run."
+          # GitHub does not document a size limit. It refused 1.16 MB on 2026-12-31, after taking
+          # as much the day before.
+          elif [ "$(stat -c %s "$report")" -gt 1000000 ]; then
+            echo "::notice::The report is too large to attach. It is in the e2e-report artifact of this run."
             report=report/report-text.html
+            if [ "$(stat -c %s "$report")" -gt 1000000 ]; then
+              report=report/summary.html
+              jq -r --arg run "$RUN_URL" '
+                .run | "<!DOCTYPE html><meta charset=\"utf-8\"><title>E2Eレポート</title>",
+                "<p>成功 \(.summary.passed)件、失敗 \(.summary.failed)件。手順と画面を含むレポートは、大きすぎて添付できない。<a href=\"\($run | @html)\">この実行</a>の e2e-report にある。</p><ul>",
+                (.results | sort_by(.status == "passed")[]
+                  | "<li>\(.status | @html): \(.file + " > " + (.titlePath | join(" > ")) | @html)"
+                    + ([.attempts[]?.error // empty | .message? // tostring] | last // "" | if . == "" then . else "<pre>\(@html)</pre>" end)
+                    + "</li>"),
+                "</ul>"
+              ' report/report.json > "$report"
+            fi
           fi
           gh pr-artifact publish "$PULL_REQUEST" "$report#E2Eレポート" --commit "$HEAD_SHA"
 
