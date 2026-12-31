@@ -1,5 +1,6 @@
 //! Projects, the smallest unit that time is recorded against.
 
+use serde::Serialize;
 use toasty::stmt::Value;
 use topcoat::{Result, context::Cx};
 
@@ -29,6 +30,22 @@ pub struct Project {
     pub capitalized: Option<bool>,
 }
 
+/// What tells a project apart: its number, which is its id, and the names of its product and
+/// itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProjectLabel {
+    pub id: u64,
+    pub product: String,
+    pub name: String,
+}
+
+impl ProjectLabel {
+    /// The product and project names, such as `会計システム / 月次締め`.
+    pub fn names(&self) -> String {
+        format!("{} / {}", self.product, self.name)
+    }
+}
+
 /// A project with its product's name and its total recorded time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSummary {
@@ -41,6 +58,15 @@ pub struct ProjectSummary {
 }
 
 impl Project {
+    /// The project's label. Its product must be loaded.
+    pub fn label(&self) -> ProjectLabel {
+        ProjectLabel {
+            id: self.id,
+            product: self.product.get().name.clone(),
+            name: self.name.clone(),
+        }
+    }
+
     /// Returns every project with its product loaded, by product and project name.
     pub async fn list(cx: &Cx) -> Result<Vec<Project>> {
         let mut projects = Project::all()

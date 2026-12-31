@@ -5,10 +5,12 @@ edition = "2024"
 
 [dependencies]
 jiff = "0.2.23"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 toasty = { version = "0.11", features = ["jiff", "postgresql"] }
 toasty-cli = "0.11"
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread"] }
-topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "icon-iconify", "router", "runtime", "serve", "tailwind", "ui", "view"] }
+topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "icon-iconify", "metadata", "router", "runtime", "serve", "tailwind", "ui", "view"] }
 tracing = "0.1.45"
 # Without the default feature `tracing-log`, because it would also print the messages of the
 # `log` crate. tokio-postgres logs the parameters of every SQL statement there.

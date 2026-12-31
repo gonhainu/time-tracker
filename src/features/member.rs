@@ -5,6 +5,8 @@ use topcoat::{Result, context::Cx};
 use super::time_entry::TimeEntry;
 use crate::db::db;
 
+const NAME_MISSING: &str = "名前を入力してください。";
+
 /// A person who records time, and a user of the application.
 #[derive(Debug, toasty::Model)]
 pub struct Member {
@@ -34,6 +36,38 @@ impl Member {
         Ok(members)
     }
 
+    /// Registers the first member, who can enter time for others so that somebody can. The
+    /// inner error is a message for the user.
+    pub async fn register_first(
+        cx: &Cx,
+        name: &str,
+    ) -> Result<std::result::Result<Member, String>> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Ok(Err(NAME_MISSING.to_owned()));
+        }
+
+        let mut db = db(cx);
+        let mut tx = db.transaction().await?;
+        // Two people could otherwise both be the first.
+        toasty::sql::statement("LOCK TABLE members IN SHARE ROW EXCLUSIVE MODE")
+            .exec(&mut tx)
+            .await?;
+        if Member::all().first().exec(&mut tx).await?.is_some() {
+            return Ok(Err(
+                "先に登録された人がいます。名前を選んでください。".to_owned()
+            ));
+        }
+        let member = toasty::create!(Member {
+            name,
+            can_enter_for_others: true
+        })
+        .exec(&mut tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Ok(member))
+    }
+
     /// Adds a member, or updates the one with the given id. The inner error is a message
     /// for the user.
     pub async fn save(
@@ -44,7 +78,7 @@ impl Member {
     ) -> Result<std::result::Result<(), String>> {
         let name = name.trim();
         if name.is_empty() {
-            return Ok(Err("名前を入力してください。".to_owned()));
+            return Ok(Err(NAME_MISSING.to_owned()));
         }
 
         let mut db = db(cx);

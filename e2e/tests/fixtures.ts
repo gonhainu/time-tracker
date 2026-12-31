@@ -1,4 +1,5 @@
 import { test as base } from '@e2e-dev/web';
+import type { App, Screen } from 'e2e';
 import type config from '../e2e.config.ts';
 
 /** Rows to insert, which refer to each other by name. */
@@ -75,3 +76,10 @@ export const test = base.extend<Fixtures, {}, typeof config>({
     });
   },
 });
+
+/** Makes a member the current user on the page that stands in for sign-in. */
+export async function logIn(app: App, screen: Screen, name: string) {
+  await app.open('/login');
+  await screen.getByRole('button', name).tap();
+  await screen.getByRole('heading', '工数入力').waitFor();
+}

@@ -1,6 +1,9 @@
+mod export;
+mod login;
 mod members;
 mod products;
 mod projects;
+mod registration;
 mod time;
 
 use std::net::IpAddr;
@@ -10,20 +13,25 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
     cookie::CookieLayer,
+    metadata::Metadata,
     router::{
-        IpNet, RouterBuilder, RouterBuilderDiscoverExt, Slot, TrustedProxies, href, layout,
-        module_router, page, request::uri,
+        Body, HrefTarget, IpNet, Method, Next, RouterBuilder, RouterBuilderDiscoverExt, Slot,
+        TrustedProxies, endpoint,
+        error::{SeeOther, see_other, unauthorized},
+        href, layer, layout, module_router,
+        request::{method, uri},
+        response::Response,
+        route,
     },
     runtime::RuntimeLayer,
     tailwind,
-    view::{View, component, view},
+    view::{Child, View, class, component, view},
 };
 
-use crate::components::{
-    button::{ButtonSize, ButtonVariant, button_variants},
-    card::{card, card_content, card_description, card_header, card_title},
-};
-use crate::telemetry::RequestLogLayer;
+use crate::components::button::{ButtonSize, ButtonVariant, button_variants};
+use crate::features::current_user::{CurrentUser, current_user, identify};
+use crate::features::export::can_export;
+use crate::telemetry::{ASSETS, RequestLogLayer};
 
 /// Stylesheets for the weights of Noto Sans JP, from Fontsource.
 ///
@@ -81,15 +89,36 @@ pub fn trusted_proxies(list: &str) -> Result<TrustedProxies, String> {
     Ok(proxies)
 }
 
-#[layout]
+/// Turns away every request until someone is picked on the login page, including the ones to
+/// procedures, shards, and routes. Only the login page and the assets are open.
+///
+/// It is inside the [`CookieLayer`], which is registered on the same path later.
+#[layer]
+async fn require_user(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
+    let path = endpoint(cx).path().as_str();
+    if path == LOGIN || path.starts_with(LOGIN_ROUTES) || path.starts_with(ASSETS) {
+        return next.run(cx, body).await;
+    }
+    if let Some(member) = identify(cx).await? {
+        return next.run(&cx.with(CurrentUser(member)), body).await;
+    }
+    if *method(cx) != Method::GET {
+        return Err(unauthorized().into());
+    }
+    Err(see_other(login::before(cx, uri(cx))).into())
+}
+
+/// The path of the login page, and the start of the paths of its routes.
+const LOGIN: &str = "/login";
+const LOGIN_ROUTES: &str = "/login/";
+
+#[layout(with(Metadata::new().title("工数管理")))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
         <html lang="ja">
             <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>"time-tracker"</title>
+                topcoat::metadata::tags()
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 for href in FONT_STYLESHEETS {
                     <link rel="stylesheet" href=(href)>
@@ -102,93 +131,95 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     })
 }
 
-#[page]
-async fn home(cx: &Cx) -> Result<impl View> {
+/// The start page is the time page, where the daily work happens.
+#[route(GET)]
+async fn home(cx: &Cx) -> Result<SeeOther> {
+    Ok(see_other(href!(time::page).resolve(cx)))
+}
+
+/// Everything around the contents of a page: the current user, the menu, and the heading.
+///
+/// `wide` lets the page use more of a large screen. The login page is the only one without it.
+#[component]
+async fn page_shell(
+    cx: &Cx,
+    title: &'static str,
+    #[default] wide: bool,
+    #[default] child: Child<'_>,
+) -> Result<impl View> {
+    let user = current_user(cx)?;
+    let width = if wide { "max-w-400" } else { "max-w-5xl" };
     Ok(view! {
-        <main class="mx-auto max-w-3xl px-4 py-16">
-            card(
-                card_header(
-                    card_title("工数管理")
-                    card_description(
-                        "個人の工数を、プロダクトとプロジェクトごとに記録します。"
+        <div class=(class!("mx-auto px-4 pb-16", width))>
+            <header class="mb-8">
+                <div class="flex flex-wrap items-center justify-end gap-x-4 py-2">
+                    <p>
+                        <span class="sr-only">"操作中のユーザー: "</span>
+                        <span class="font-bold">(&user.name)</span>
+                    </p>
+                    <a
+                        class=(button_variants(ButtonVariant::Outline, ButtonSize::Sm))
+                        href=(href!(login::page))
+                    >
+                        "切り替える"
+                    </a>
+                </div>
+                <nav
+                    class="flex flex-wrap justify-between gap-x-8 border-b border-border"
+                    aria-label="メインメニュー"
+                >
+                    menu(
+                        label: "日常の仕事",
+                        pages: if can_export(user) { DAILY_WITH_EXPORT } else { DAILY }
                     )
-                )
-                card_content(
-                    // Links styled like buttons, with the button component's classes.
-                    <div class="flex flex-wrap gap-2">
-                        <a
-                            class=(button_variants(
-                                ButtonVariant::Primary,
-                                ButtonSize::Md,
-                            ))
-                            href=(href!(time::page))
-                        >
-                            "工数を入力"
-                        </a>
-                        <a
-                            class=(button_variants(
-                                ButtonVariant::Outline,
-                                ButtonSize::Md,
-                            ))
-                            href=(href!(projects::page))
-                        >
-                            "プロジェクト"
-                        </a>
-                        <a
-                            class=(button_variants(
-                                ButtonVariant::Outline,
-                                ButtonSize::Md,
-                            ))
-                            href=(href!(products::page))
-                        >
-                            "プロダクト"
-                        </a>
-                        <a
-                            class=(button_variants(
-                                ButtonVariant::Outline,
-                                ButtonSize::Md,
-                            ))
-                            href=(href!(members::page))
-                        >
-                            "メンバー"
-                        </a>
-                    </div>
-                )
-            )
-        </main>
+                    menu(label: "登録", pages: REGISTRATION)
+                </nav>
+            </header>
+            <main>
+                <h1>(title)</h1>
+                (child)
+            </main>
+        </div>
     })
 }
 
-/// Links between the time, project, product, and member pages, marking the current one.
+/// Pages in the menu with their labels.
+type Pages = &'static [(&'static str, &'static (dyn HrefTarget + Sync))];
+
+/// The pages for the work of every day.
+const DAILY: Pages = &[("工数入力", &time::page)];
+const DAILY_WITH_EXPORT: Pages = &[("工数入力", &time::page), ("集計と出力", &export::page)];
+
+/// The pages for what time is recorded against, and who records it.
+const REGISTRATION: Pages = &[
+    ("プロジェクト", &projects::page),
+    ("プロダクト", &products::page),
+    ("メンバー", &members::page),
+];
+
+/// One part of the menu, which marks the current page.
 #[component]
-async fn site_nav(cx: &Cx) -> Result<impl View> {
-    let current = uri(cx).path();
-    let links = [
-        (href!(time::page).resolve(cx), "工数入力"),
-        (href!(projects::page).resolve(cx), "プロジェクト"),
-        (href!(products::page).resolve(cx), "プロダクト"),
-        (href!(members::page).resolve(cx), "メンバー"),
-    ];
+async fn menu(cx: &Cx, label: &'static str, pages: Pages) -> Result<impl View> {
     Ok(view! {
-        <nav class="mb-10 border-b border-border" aria-label="メインメニュー">
-            <ul class="flex flex-wrap">
-                for (href, label) in links {
-                    <li>
-                        <a
-                            class="flex min-h-14 items-center border-b-4 border-transparent \
-                                px-4 pt-1 text-dns-16N-130 focus-indicator \
-                                hover:border-foreground hover:bg-muted \
-                                aria-[current=page]:border-primary \
-                                aria-[current=page]:font-bold \
-                                aria-[current=page]:text-primary-hover"
-                            aria-current=((href == current).then_some("page"))
-                            href=(&href)
-                        >
-                            (label)
-                        </a>
-                    </li>
-                }
-            </ul>
-        </nav>
+        <ul class="flex flex-wrap" aria-label=(label)>
+            for (label, target) in pages {
+                let link = href!(*target);
+                let current = link.is_current(cx);
+                <li>
+                    <a
+                        class="flex min-h-14 items-center border-b-4 border-transparent \
+                            px-4 pt-1 text-dns-16N-130 focus-indicator \
+                            hover:border-foreground hover:bg-muted \
+                            aria-[current=page]:border-primary \
+                            aria-[current=page]:font-bold \
+                            aria-[current=page]:text-primary-hover"
+                        aria-current=(current.then_some("page"))
+                        href=(link)
+                    >
+                        (*label)
+                    </a>
+                </li>
+            }
+        </ul>
     })
 }

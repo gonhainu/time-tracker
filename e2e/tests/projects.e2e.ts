@@ -1,5 +1,7 @@
-import { expect } from 'e2e';
-import { test } from './fixtures.ts';
+import { expect, type Screen } from 'e2e';
+import { logIn, test } from './fixtures.ts';
+
+const row = (screen: Screen, name: string) => screen.getByRole('row').filter({ hasText: name });
 
 test.describe('projects', () => {
   const actions = '修正 削除';
@@ -25,13 +27,14 @@ test.describe('projects', () => {
       ],
     });
 
+    await logIn(app, screen, '佐藤');
     await app.open('/projects');
 
     // By product and project name, in code point order.
     await expect(screen.getByRole('cell')).toHaveText([
-      ...['会計システム', '保守', '対象外', '26:35', actions],
-      ...['給与システム', '保守', '対象', '0:07', actions],
-      ...['給与システム', '移行', '未判定', '0:00', actions],
+      ...['1', '会計システム', '保守', '対象外', '26:35', actions],
+      ...['2', '給与システム', '保守', '対象', '0:07', actions],
+      ...['3', '給与システム', '移行', '未判定', '0:00', actions],
     ]);
   });
 
@@ -45,22 +48,18 @@ test.describe('projects', () => {
       ],
       entries: [{ product, project: '移行', member: '佐藤', date: '2026-12-01', minutes: 60 }],
     });
+    await logIn(app, screen, '佐藤');
     await app.open('/projects');
-    await screen
-      .getByRole('row')
-      .filter({ has: screen.getByText('移行') })
-      .getByRole('button', '削除')
-      .tap();
-    await screen
-      .getByRole('alert')
-      .filter({ hasText: '工数が記録されているプロジェクトは削除できません。' })
-      .waitFor();
+    await row(screen, '移行').getByRole('button', '削除').tap();
+    const dialog = screen.getByRole('dialog');
+    await dialog.getByRole('button', '削除する').tap();
+    await dialog.getByText('工数が記録されているプロジェクトは削除できません。').waitFor();
 
     await browser.reload();
 
     await expect(screen.getByRole('cell')).toHaveText([
-      ...[product, '保守', '未判定', '0:00', actions],
-      ...[product, '移行', '未判定', '1:00', actions],
+      ...['1', product, '保守', '未判定', '0:00', actions],
+      ...['2', product, '移行', '未判定', '1:00', actions],
     ]);
   });
 
@@ -68,13 +67,17 @@ test.describe('projects', () => {
     const cell = (text: string) => screen.getByRole('cell', text);
     await app.open('/members');
     await screen.getByLabel('名前').fill('佐藤');
-    await screen.getByRole('button', '登録').tap();
+    await screen.getByRole('button', '登録して始める').tap();
     await cell('佐藤').waitFor();
-    await app.open('/products');
+    await app.open('/projects');
+    // Without a product, the page leads to them.
+    await screen.getByRole('link', 'プロダクトを登録する').tap();
+    await screen.getByRole('button', '登録する').tap();
     await screen.getByLabel('プロダクト名').fill('会計システム');
     await screen.getByRole('button', '登録').tap();
     await cell('会計システム').waitFor();
     await app.open('/projects');
+    await screen.getByRole('button', '登録する').tap();
     await screen.getByLabel('プロダクト').selectOption('会計システム');
     await screen.getByLabel('プロジェクト名').fill('月次締め');
     await screen.getByLabel('資産計上').selectOption('対象');
@@ -82,16 +85,65 @@ test.describe('projects', () => {
     await cell('月次締め').waitFor();
 
     await app.open('/time');
-    await screen.getByLabel('操作中のユーザー(ログインの代わり)').selectOption('佐藤');
-    await screen.getByRole('button', '切り替える').tap();
-    await screen.getByLabel('プロジェクト').selectOption('会計システム / 月次締め');
+    // Nothing was recorded before, so the first row asks for the project.
+    await screen.getByLabel('プロジェクトを番号か名前で検索').fill('月次');
+    await screen.getByRole('option', /会計システム \/ 月次締め$/).tap();
     await screen.getByLabel('時間').fill('1:30');
-    await screen.getByRole('button', '記録').tap();
-    await cell('1:30').waitFor();
+    await screen.getByLabel('時間').press('Enter');
+    await screen.getByText('記録しました').waitFor();
     await app.open('/projects');
 
     await expect(screen.getByRole('cell')).toHaveText([
-      ...['会計システム', '月次締め', '対象', '1:30', actions],
+      ...['1', '会計システム', '月次締め', '対象', '1:30', actions],
     ]);
+  });
+
+  test.describe('changing the category', () => {
+    const product = '会計システム';
+    const notice = /^このプロジェクトには 1:00 の工数があります。/;
+
+    test.beforeEach(async ({ app, screen, seed }) => {
+      await seed({
+        members: [{ name: '佐藤' }],
+        projects: [
+          { product, name: '保守' },
+          { product, name: '移行', capitalized: true },
+        ],
+        entries: [{ product, project: '移行', member: '佐藤', date: '2026-12-01', minutes: 60 }],
+      });
+      await logIn(app, screen, '佐藤');
+      await app.open('/projects');
+    });
+
+    test('warns about recorded time before saving', async ({ screen, services }) => {
+      await row(screen, '移行').getByRole('button', '修正').tap();
+      await screen.getByLabel('資産計上').selectOption('対象外');
+      await screen.getByText(notice).waitFor();
+      await screen.getByRole('button', '保存').tap();
+      await row(screen, '対象外').waitFor();
+
+      expect(
+        await services.database.query('SELECT name, capitalized FROM projects ORDER BY id'),
+      ).toEqual([
+        { name: '保守', capitalized: null },
+        { name: '移行', capitalized: false },
+      ]);
+    });
+
+    test('does not warn while the category is the same', async ({ screen }) => {
+      await row(screen, '移行').getByRole('button', '修正').tap();
+      await screen.getByLabel('プロジェクト名').fill('移行作業');
+
+      await expect(screen.getByLabel('資産計上')).toHaveValue('yes');
+      await expect(screen.getByText(notice)).toBeHidden();
+    });
+
+    test('does not warn without recorded time', async ({ screen }) => {
+      await row(screen, '保守').getByRole('button', '修正').tap();
+      await screen.getByLabel('資産計上').selectOption('対象');
+
+      await expect(screen.getByLabel('資産計上')).toHaveValue('yes');
+      await expect(screen.getByText(/の工数があります。/)).toHaveCount(0);
+    });
   });
 });
