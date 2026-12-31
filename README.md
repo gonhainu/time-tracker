@@ -209,6 +209,8 @@ Three of the skills in `.claude/skills/` are published by the makers of the tool
   gh skill install github/gh-actions-lock gh-actions-lock --agent claude-code --pin v0.5.1 --force
   ```
 
+Two are written for this repository: `screen-design`, for the [design](#design), and `ci-speed`, for finding what makes CI slow. The latter adapts the prompts in GitHub's tutorial [Keep CI fast with a continuous agent loop](https://docs.github.com/en/copilot/tutorials/automate-workflows/speed-up-ci) (CC BY 4.0), whose automations are not available in public repositories.
+
 Claude follows these files as instructions, so read what changed before merging an update to any of them, including a Dependabot update of `e2e` or `modern-web-guidance`.
 
 ## End-to-end tests
@@ -221,12 +223,16 @@ mise run e2e
 
 Each run creates its own database on the server that `DATABASE_URL` names and drops it afterwards, so the tests do not touch your development data. The first run downloads Chromium.
 
+Every test empties its database, so tests cannot share one application. To run several at a time anyway, [`run-all.ts`](e2e/run-all.ts) starts four runs that each take a quarter of the tests and have a database and an application of their own, next to the run with sign-in, and merges their results into one report.
+
 To rerun one test without rebuilding, name its file and line:
 
 ```sh
 cd e2e
 mise exec -- pnpm exec e2e run tests/time.e2e.ts:124
 ```
+
+Such a run writes its report to `e2e/.e2e/` itself instead of `e2e/.e2e/report/`.
 
 [`e2e.yml`](.github/workflows/e2e.yml) runs the same tests on every pull request and on pushes to `main`, and keeps the report as an artifact. It caches the Topcoat CLI by version, so only a new `topcoat` version in `Cargo.lock` compiles the CLI again.
 
@@ -256,7 +262,7 @@ Open the pull request's **Artifacts** tab to see them. The tab is a public previ
 
 ### Failures
 
-When a test fails, start with `e2e/.e2e/results/<test>/trace.md`, or open `e2e/.e2e/report.html` in a browser.
+When a test fails, start with `e2e/.e2e/report/results/<test>/trace.md`, or open `e2e/.e2e/report/report.html` in a browser. The runs of the full suite share the log of the application, `e2e/.e2e/logs/app.log`.
 
 ## Learn more
 

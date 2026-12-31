@@ -7,17 +7,24 @@ import { database } from './services/database.ts';
 // Built by `topcoat asset bundle`, which also puts the assets next to the executable.
 const app = fileURLToPath(new URL('../target/debug/time-tracker', import.meta.url));
 
+// Set by run-all.ts, which writes one report for all of its runs at the end. Those runs must
+// have the same configuration, or their results cannot be merged.
+const partial = process.env.E2E_PARTIAL === '1';
+
 export default defineConfig({
   tests: 'tests/**/*.e2e.ts',
-  reporters: [
-    'list',
-    // One file that holds its screenshots, so it can be shared by itself.
-    htmlReporter({ media: 'embed' }),
-    // CI attaches this one to the pull request when many failures make the other too large.
-    htmlReporter({ media: 'none', outputFile: '.e2e/report-text.html' }),
-  ],
+  reporters: partial
+    ? ['list']
+    : [
+        'list',
+        // One file that holds its screenshots, so it can be shared by itself.
+        htmlReporter({ media: 'embed' }),
+        // CI attaches this one to the pull request when many failures make the other too large.
+        htmlReporter({ media: 'none', outputFile: '.e2e/report-text.html' }),
+      ],
   services: { database },
-  // Every test empties the one database, so tests cannot run in parallel.
+  // Every test empties the one database, so tests cannot run in parallel. run-all.ts starts
+  // several runs instead.
   workers: 1,
   targets: [
     {

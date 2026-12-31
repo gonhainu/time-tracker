@@ -1,12 +1,14 @@
-import { appendFile, copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { button, signIn, test } from './fixtures.ts';
 
-// Adds to the directory that tests/screens.e2e.ts fills in the run before.
-const output = fileURLToPath(new URL('../.e2e/screens/', import.meta.url));
+// Apart from the screens of tests/screens.e2e.ts, which can run at the same time. run-all.ts
+// adds these to them.
+const output = fileURLToPath(new URL('../.e2e-entra/screens/', import.meta.url));
 
 test('captures the screens of signing in', async ({ app, browser, screen, services }) => {
   await browser.setViewport({ width: 1280, height: 1100 });
+  await rm(output, { recursive: true, force: true });
   await mkdir(output, { recursive: true });
   const report: string[] = [];
   const capture = async (file: string, title: string) => {
@@ -31,5 +33,5 @@ test('captures the screens of signing in', async ({ app, browser, screen, servic
   await screen.getByRole('button', 'サインアウト').waitFor();
   await capture('signed-in', '工数入力(サインインした後)');
 
-  await appendFile(`${output}screens.md`, report.join(''));
+  await writeFile(`${output}screens.md`, report.join(''));
 });

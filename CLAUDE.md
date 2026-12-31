@@ -66,6 +66,7 @@ git worktreeでは、最初に `mise run db:up` を実行する。専用のデ�
 - `e2e/` のTypeScriptは、oxfmtで整形し、oxlintでlintし、tsrsで型を検査する。`tsc`(`typescript` パッケージ)は使わない。oxlintの型を使う規則もtsrsで動く。
 - Rustのテストは `cargo test` ではなくcargo-nextestで実行する。`mise.toml` の版を変えたときは、`ci.yml` のチェックサムも変える。
 - `toasty` と `toasty-cli` は同じバージョンにそろえる。
+- CIを速くするときや、CIが遅い原因を調べるときは、`ci-speed` スキルを使う。
 - ワークフローの `uses:` は完全なタグで書く。変えたときは `gh actions-lock` で `.github/workflows/actions.lock` を作り直す。手では編集しない。
 
 ## 外部のスキル
