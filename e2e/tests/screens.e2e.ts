@@ -87,6 +87,12 @@ const shots: Shot[] = [
     },
   },
   {
+    file: 'time-empty',
+    title: '工数入力(プロジェクトを選ぶ前の行)',
+    path: '/time?date=2026-12-02',
+    prepare: (screen) => screen.getByLabel('プロジェクトを番号か名前で検索').waitFor(),
+  },
+  {
     file: 'export',
     title: '集計と出力',
     path: '/export?from=2026-12-01&to=2026-12-31',
