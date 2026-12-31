@@ -588,7 +588,8 @@ async fn sheet_row(cx: &Cx, row: Row) -> Result<impl View> {
             >
                 <th
                     scope="row"
-                    class="font-normal wrap-anywhere max-sm:col-span-2 sm:pt-5!"
+                    class="font-normal wrap-anywhere max-sm:col-span-2 \
+                        sm:not-has-[[data-choose]]:pt-5.5!"
                 >
                     if let Some(label) = label {
                         <span data-label="">(label)</span>
