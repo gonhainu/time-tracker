@@ -101,8 +101,7 @@ jobs:
           timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
             { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
 
-      # Downloads the headless Chromium first. The runner image has the libraries it needs, and
-      # the application brings its font. Installing packages with apt took up to 2.5 minutes.
+      # Downloads Chromium first. The libraries it needs come with the runner image.
       - name: Run the E2E tests
         working-directory: e2e
         run: pnpm test:e2e
