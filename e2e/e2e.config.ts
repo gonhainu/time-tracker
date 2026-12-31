@@ -33,6 +33,11 @@ export default defineConfig({
             HOST: '127.0.0.1',
             PORT: '{port}',
             DATABASE_URL: services.database.url,
+            // Keeps a registration in .env out of these tests, which pick a member instead.
+            ENTRA_TENANT_ID: '',
+            ENTRA_CLIENT_ID: '',
+            ENTRA_CLIENT_SECRET: '',
+            ENTRA_REDIRECT_URL: '',
           }),
           log: '.e2e/logs/app.log',
         },

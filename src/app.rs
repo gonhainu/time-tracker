@@ -1,3 +1,4 @@
+mod auth;
 mod export;
 mod login;
 mod members;
@@ -6,13 +7,13 @@ mod projects;
 mod registration;
 mod time;
 
-use std::net::IpAddr;
+use std::{net::IpAddr, time::Duration};
 
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::Cx,
-    cookie::CookieLayer,
+    cookie::{CookieLayer, Key},
     metadata::Metadata,
     router::{
         Body, HrefTarget, IpNet, Method, Next, RouterBuilder, RouterBuilderDiscoverExt, Slot,
@@ -24,12 +25,14 @@ use topcoat::{
         route,
     },
     runtime::RuntimeLayer,
+    session::SessionLifetime,
     tailwind,
-    view::{Child, View, class, component, view},
+    view::{Child, View, attributes, class, component, view},
 };
 
-use crate::components::button::{ButtonSize, ButtonVariant, button_variants};
+use crate::components::button::{ButtonSize, ButtonVariant, button, button_variants};
 use crate::features::current_user::{CurrentUser, current_user, identify};
+use crate::features::entra::Entra;
 use crate::features::export::can_export;
 use crate::telemetry::{ASSETS, RequestLogLayer};
 
@@ -48,11 +51,15 @@ const FONT_STYLESHEETS: [&str; 2] = [
 /// # Panics
 ///
 /// Panics if the `TRUSTED_PROXIES` environment variable is not a list of proxies. Ignoring it
-/// would log the wrong client addresses.
+/// would log the wrong client addresses. Also panics if only some of the `ENTRA_*` variables
+/// are set, because running without sign-in would let anyone in.
 pub fn router() -> RouterBuilder {
     let proxies = std::env::var("TRUSTED_PROXIES").unwrap_or_default();
     let proxies = trusted_proxies(&proxies)
         .unwrap_or_else(|problem| panic!("invalid TRUSTED_PROXIES: {problem}"));
+
+    let entra = Entra::from_env()
+        .unwrap_or_else(|problem| panic!("invalid configuration of Microsoft Entra ID: {problem}"));
 
     // The pages and layouts of this module and its submodules, with paths derived
     // from the module tree.
@@ -61,6 +68,11 @@ pub fn router() -> RouterBuilder {
         .discover()
         .assets(AssetBundle::load().unwrap())
         .trusted_proxies(proxies)
+        .with(entra)
+        // Encrypts the cookie of a sign-in that is under way. A restart only interrupts those.
+        .with(Key::generate())
+        // About a working day. Whoever is removed from the tenant stays signed in this long.
+        .with(SessionLifetime(Duration::from_hours(12)))
         // Holds the current user.
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after the layers above.
@@ -89,14 +101,19 @@ pub fn trusted_proxies(list: &str) -> Result<TrustedProxies, String> {
     Ok(proxies)
 }
 
-/// Turns away every request until someone is picked on the login page, including the ones to
-/// procedures, shards, and routes. Only the login page and the assets are open.
+/// Turns away every request until someone is signed in or picked on the login page, including
+/// the ones to procedures, shards, and routes. Only the login page, the sign-in routes, and the
+/// assets are open.
 ///
 /// It is inside the [`CookieLayer`], which is registered on the same path later.
 #[layer]
 async fn require_user(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     let path = endpoint(cx).path().as_str();
-    if path == LOGIN || path.starts_with(LOGIN_ROUTES) || path.starts_with(ASSETS) {
+    let open = path == LOGIN
+        || [LOGIN_ROUTES, AUTH_ROUTES, ASSETS]
+            .iter()
+            .any(|start| path.starts_with(start));
+    if open {
         return next.run(cx, body).await;
     }
     if let Some(member) = identify(cx).await? {
@@ -111,6 +128,9 @@ async fn require_user(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
 /// The path of the login page, and the start of the paths of its routes.
 const LOGIN: &str = "/login";
 const LOGIN_ROUTES: &str = "/login/";
+
+/// The start of the paths of the routes in `auth`.
+const AUTH_ROUTES: &str = "/auth/";
 
 #[layout(with(Metadata::new().title("工数管理")))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
@@ -148,6 +168,7 @@ async fn page_shell(
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
     let user = current_user(cx)?;
+    let signs_in = Entra::get(cx).is_some();
     let width = if wide { "max-w-400" } else { "max-w-5xl" };
     Ok(view! {
         <div class=(class!("mx-auto px-4 pb-16", width))>
@@ -157,12 +178,23 @@ async fn page_shell(
                         <span class="sr-only">"操作中のユーザー: "</span>
                         <span class="font-bold">(&user.name)</span>
                     </p>
-                    <a
-                        class=(button_variants(ButtonVariant::Outline, ButtonSize::Sm))
-                        href=(href!(login::page))
-                    >
-                        "切り替える"
-                    </a>
+                    if signs_in {
+                        <form method="post" action=(href!(auth::logout))>
+                            button(
+                                variant: ButtonVariant::Outline,
+                                size: ButtonSize::Sm,
+                                attrs: attributes! { type="submit" },
+                                "サインアウト"
+                            )
+                        </form>
+                    } else {
+                        <a
+                            class=(button_variants(ButtonVariant::Outline, ButtonSize::Sm))
+                            href=(href!(login::page))
+                        >
+                            "切り替える"
+                        </a>
+                    }
                 </div>
                 <nav
                     class="flex flex-wrap justify-between gap-x-8 border-b border-border"

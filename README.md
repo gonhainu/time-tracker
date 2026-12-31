@@ -80,6 +80,25 @@ TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8
   ```
 - The application listens on `127.0.0.1`. If the proxy runs on another machine, set `HOST` to an address it can reach.
 
+### Signing in with Microsoft Entra ID
+
+This is a prototype. Without configuration, anyone can pick any member on the login page. To sign in instead, register a single-tenant application in Entra ID with a client secret and a redirect URI of the type Web, and set all of these in `.env`:
+
+```sh
+ENTRA_TENANT_ID=...
+ENTRA_CLIENT_ID=...
+ENTRA_CLIENT_SECRET=...
+ENTRA_REDIRECT_URL=http://localhost:3000/auth/callback
+```
+
+- `ENTRA_REDIRECT_URL` must match the registered URI, and its port must be the application's `PORT`. Open the application at the same host, `localhost`, because the browser keeps the cookies of `127.0.0.1` apart.
+- With only some of them set, the application does not start.
+- Session cookies are `Secure`. Chromium accepts them from `localhost` without HTTPS, but not every browser does.
+- The first sign-in registers a member with the name from Entra ID. If a member already has that name, the sign-in fails, because it may be somebody else.
+- Signing out ends the session here, not the one at Microsoft. Sessions last 12 hours, also for someone who was removed from the tenant in the meantime.
+
+The E2E tests in `e2e/tests-entra` run against a stand-in for Entra ID.
+
 ### Several worktrees at once
 
 Each linked [git worktree](https://git-scm.com/docs/git-worktree) gets a PostgreSQL container, data, and ports of its own, so several can run side by side. In a new worktree, skip `cp .env.example .env` and start with:
