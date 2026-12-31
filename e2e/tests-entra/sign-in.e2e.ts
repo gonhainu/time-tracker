@@ -1,26 +1,8 @@
-import { test as base } from '@e2e-dev/web';
-import { expect, type App, type Screen } from 'e2e';
-import type config from '../e2e.entra.config.ts';
-
-/** Every test starts with an empty database. */
-const test = base.extend<{ emptyDatabase: void }, {}, typeof config>({
-  emptyDatabase: [
-    async ({ services }, use) => {
-      await services.database.reset();
-      await use();
-    },
-    { auto: true },
-  ],
-});
+import { expect } from 'e2e';
+import { button, signIn, test } from './fixtures.ts';
 
 const sato = { oid: '00000000-0000-0000-0000-000000000001', name: '佐藤' };
 const tanaka = { oid: '00000000-0000-0000-0000-000000000002', name: '田中' };
-const button = 'Microsoftでサインイン';
-
-async function signIn(app: App, screen: Screen, path = '/time') {
-  await app.open(path);
-  await screen.getByRole('button', button).tap();
-}
 
 test.describe('sign-in with Entra ID', () => {
   test('returns to the page that was being opened', async ({ app, browser, screen, services }) => {
