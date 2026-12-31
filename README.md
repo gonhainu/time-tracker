@@ -247,7 +247,7 @@ mise exec -- pnpm --dir e2e run format
 
 [`e2e.yml`](.github/workflows/e2e.yml) attaches these to every pull request as [pull request artifacts](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts). Later pushes add a version to the same artifact.
 
-- `E2Eレポート`: an HTML page with the result and the steps of every test, also when the run fails. Each failed test shows the screen when it failed. When many failures make the page larger than 3 MB, one without images takes its place; the run's `e2e-report` artifact has both.
+- `E2Eレポート`: an HTML page with the result and the steps of every test, also when the run fails. Each failed test shows the screen when it failed. GitHub refuses large pages, so above 1 MB one without images takes its place, or a list of the tests with their results if that is too large as well. The run's `e2e-report` artifact has the full page.
 - `画面`: a screenshot of every screen, when the pull request changes the screens (`src/app.rs`, `src/app`, `src/components.rs`, `src/components`, `styles.css`, the root `package.json`, or `tests/screens.e2e.ts`) and the tests pass.
 
 Open the pull request's **Artifacts** tab to see them. The tab is a public preview, so turn on "Pull Request Artifacts" under Feature preview in your GitHub profile menu if it is missing. Pull requests from forks and Dependabot are skipped, because their token cannot publish.
