@@ -2,6 +2,7 @@
 
 use topcoat::{Result, context::Cx};
 
+use super::entra::EntraUser;
 use super::time_entry::TimeEntry;
 use crate::db::db;
 
@@ -19,6 +20,11 @@ pub struct Member {
 
     /// Whether the member can record, edit, and delete other members' time.
     pub can_enter_for_others: bool,
+
+    /// The Microsoft Entra ID user who signs in as this member, by object id. `None` for
+    /// members who were registered by hand; nobody can sign in as them.
+    #[unique]
+    pub entra_oid: Option<String>,
 }
 
 impl Member {
@@ -61,6 +67,57 @@ impl Member {
         let member = toasty::create!(Member {
             name,
             can_enter_for_others: true
+        })
+        .exec(&mut tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Ok(member))
+    }
+
+    /// Finds the member that a Microsoft Entra ID user signs in as, or registers one with the
+    /// user's name on the first sign-in. The very first member can enter time for others, as
+    /// in [`Member::register_first`]. The inner error is a message for the user.
+    pub async fn for_entra_user(
+        cx: &Cx,
+        user: &EntraUser,
+    ) -> Result<std::result::Result<Member, String>> {
+        let mut db = db(cx);
+        let mut tx = db.transaction().await?;
+        // Two sign-ins could otherwise both be the first, of one user or of everybody.
+        toasty::sql::statement("LOCK TABLE members IN SHARE ROW EXCLUSIVE MODE")
+            .exec(&mut tx)
+            .await?;
+        let known = Member::filter_by_entra_oid(user.oid.clone())
+            .first()
+            .exec(&mut tx)
+            .await?;
+        if let Some(member) = known {
+            return Ok(Ok(member));
+        }
+
+        let name = user.name.trim();
+        if name.is_empty() {
+            return Ok(Err(
+                "Microsoftのアカウントに表示名がないため、メンバーに登録できません。".to_owned(),
+            ));
+        }
+        // It may be somebody else with the same name, so this never takes over a member.
+        if Member::filter_by_name(name)
+            .first()
+            .exec(&mut tx)
+            .await?
+            .is_some()
+        {
+            return Ok(Err(format!(
+                "「{name}」という名前のメンバーがすでにいます。\
+                 別の人の可能性があるため、サインインできません。"
+            )));
+        }
+        let first = Member::all().first().exec(&mut tx).await?.is_none();
+        let member = toasty::create!(Member {
+            name,
+            can_enter_for_others: first,
+            entra_oid: user.oid.clone()
         })
         .exec(&mut tx)
         .await?;
@@ -141,6 +198,7 @@ mod tests {
             id,
             name: String::new(),
             can_enter_for_others,
+            entra_oid: None,
         }
     }
 
