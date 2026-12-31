@@ -96,15 +96,12 @@ jobs:
       - name: Build the application and its assets
         run: ~/topcoat-cli/bin/topcoat asset bundle
 
-      - name: Install Chromium
-        working-directory: e2e
-        run: pnpm exec e2e-web install chromium --with-deps
-
       - name: Wait for PostgreSQL
         run: |
           timeout 60 sh -c 'until pg_isready -h localhost -U time_tracker -d time_tracker; do sleep 1; done' ||
             { cat "$RUNNER_TEMP/postgres.log"; docker compose logs postgres; exit 1; }
 
+      # Downloads Chromium first. The libraries it needs come with the runner image.
       - name: Run the E2E tests
         working-directory: e2e
         run: pnpm test:e2e
@@ -115,10 +112,8 @@ jobs:
         with:
           name: e2e-report
           path: |
-            e2e/.e2e/report.json
-            e2e/.e2e/report.html
+            e2e/.e2e/report
             e2e/.e2e/report-text.html
-            e2e/.e2e/results
             e2e/.e2e/logs
           include-hidden-files: true
           if-no-files-found: warn
@@ -168,7 +163,7 @@ jobs:
         run: |
           mkdir report
           # There is no report when the job failed before the tests ran.
-          gh run download "$GITHUB_RUN_ID" --name e2e-report --dir report || [ "$E2E_RESULT" != success ]
+          gh run download "$GITHUB_RUN_ID" --name e2e-report --dir . || [ "$E2E_RESULT" != success ]
           report=report/report.html
           if [ ! -f "$report" ]; then
             report=report/failed.html
@@ -178,7 +173,7 @@ jobs:
           # as much the day before.
           elif [ "$(stat -c %s "$report")" -gt 1000000 ]; then
             echo "::notice::The report is too large to attach. It is in the e2e-report artifact of this run."
-            report=report/report-text.html
+            report=report-text.html
             if [ "$(stat -c %s "$report")" -gt 1000000 ]; then
               report=report/summary.html
               jq -r --arg run "$RUN_URL" '
